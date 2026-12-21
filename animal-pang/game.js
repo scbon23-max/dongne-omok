@@ -55,7 +55,7 @@ window.AnimalPang = (() => {
   const squareStar =
     '<svg class="square-star" viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path fill="#ffce41" stroke="#fffce0" stroke-width="2" stroke-linejoin="round" d="M16 2L20 11L30 12L23 19L25 29L16 24L7 29L9 19L2 12L12 11Z"/></svg>';
   // These examples use the actual sprites and badges, without touching the playable board.
-  function guidePages(hint, paw) {
+  function guidePages({ hint, paw, replay, restart, speaker, vibration }) {
     const arrow =
       '<svg class="lesson-arrow" viewBox="0 0 36 36" aria-hidden="true"><path d="M3 14h16l-6-6 5-5 15 15-15 15-5-5 6-6H3Z" fill="currentColor"/></svg>';
     const finger = `<svg class="lesson-finger" viewBox="0 0 62 68" aria-hidden="true">
@@ -65,7 +65,7 @@ window.AnimalPang = (() => {
     function grid(
       cols,
       pets,
-      { hit = [], gold = [], pick = [], power, point, slide = false, overlay = "" } = {},
+      { hit = [], gold = [], pick = [], powers = {}, point, slide = false, overlay = "" } = {},
     ) {
       const cells = pets.map((pet, i) => {
         const classes = [
@@ -75,7 +75,7 @@ window.AnimalPang = (() => {
           pick.includes(i) && "pick",
           hit.length && !hit.includes(i) && "dim",
         ];
-        return `<span class="${classes.filter(Boolean).join(" ")}">${art(pet)}${power?.[0] === i ? badge(power[1]) : ""}${point === i ? finger : ""}${slide && point === i ? arrow : ""}</span>`;
+        return `<span class="${classes.filter(Boolean).join(" ")}">${art(pet)}${powers[i] ? badge(powers[i]) : ""}${point === i ? finger : ""}${slide && point === i ? arrow : ""}</span>`;
       });
       return `<div class="sample-grid${slide ? " swipe-up" : ""}" style="--cols:${cols};--ratio:${(cols * cols) / pets.length}">${cells.join("")}${overlay}</div>`;
     }
@@ -86,28 +86,47 @@ window.AnimalPang = (() => {
       `<section class="example"><p>${caption}</p><div class="diagram" role="img" aria-label="${description}">${picture}</div>${detail ? "<p>" + detail + "</p>" : ""}</section>`;
     const allNine = [0, 1, 2, 3, 4, 5, 6, 7, 8];
     const nine = [0, 2, 1, 4, 5, 3, 1, 0, 4];
+    const swapPowers = (a, b) => grid(2, [4, 1], { powers: { 0: a, 1: b }, pick: [0, 1] });
+    const footprint = (all) => {
+      const rows = all ? 9 : 7;
+      const squares = Array.from({ length: rows * 7 }, (_, i) => {
+        const row = Math.floor(i / 7),
+          col = i % 7;
+        const inside = all || (row > 0 && row < 6 && col > 0 && col < 6);
+        return `<i class="${!all && row === 3 ? "line" : inside ? "lit" : ""}"></i>`;
+      });
+      return `<div class="sample-footprint" style="--rows:${rows}">${squares.join("")}</div>`;
+    };
+    const strip = (items, style = "") =>
+      `<div class="lesson-strip ${style}">${items.map(([label, value]) => `<span>${label}<strong>${value}</strong></span>`).join("")}</div>`;
+    const card = (icon, label, detail = "") =>
+      `<div class="lesson-card">${icon}<div><strong>${label}</strong>${detail ? "<span>" + detail + "</span>" : ""}</div></div>`;
     const flights = `<span class="star-paths" aria-hidden="true">
       <svg viewBox="0 0 500 300" fill="none" stroke="#fff2a6" stroke-width="6" stroke-linecap="round" stroke-dasharray="4 15">
         <path d="M100 100Q250 0 450 50M100 100Q255 100 350 250"/>
       </svg>${squareStar}${squareStar}</span>`;
     return [
       {
+        topic: "동물 맞추기",
         title: "같은 동물 <em>3마리</em> 맞추기",
-        note: "20번 움직여 최고 점수에 도전해요",
+        note: "한 판에 20번 · 시간제한 없이 천천히",
         examples: [
           example(
             "옆이나 위아래로 <b>한 칸</b> 밀어요",
             grid(3, [0, 1, 0, 4, 0, 2], { pick: [1, 4], point: 4, slide: true }),
             "아래 가운데 고양이를 바로 위 토끼와 바꿔요. 두 칸을 차례로 눌러도 돼요.",
+            "이웃한 두 칸을 차례로 눌러도 돼요",
           ),
           example(
             "가로나 세로로 한 줄이면 <b>팡!</b>",
             grid(3, [0, 0, 0, 4, 1, 2], { hit: [0, 1, 2] }),
             "윗줄에 고양이 세 마리가 나란히 모여 터져요.",
+            "안 터지면 이동 횟수는 그대로예요",
           ),
         ],
       },
       {
+        topic: "네모팡과 별",
         title: "<em>네모팡</em>으로 2칸 더!",
         examples: [
           example(
@@ -119,24 +138,31 @@ window.AnimalPang = (() => {
             "아래 고양이를 위로 밀면 왼쪽 위에 고양이 네 마리가 네모를 만들어요.",
           ),
           example(
-            "<b>별 2개</b>가 날아가 한 칸씩 터뜨려요",
+            "네모마다 <b>별 2개</b>가 한 칸씩 팡!",
             grid(5, [0, 0, 1, 3, 4, 0, 0, 4, 5, 3, 5, 2, 3, 2, 1], {
               hit: [0, 1, 5, 6],
               gold: [4, 13],
               overlay: flights,
             }),
             "네모에서 별 두 개가 날아가 서로 다른 황금칸을 하나씩 터뜨려요.",
-            "<b>황금칸</b> 먼저, 없으면 무작위로!",
+            "<b>황금칸</b>부터, 부족하면 다른 칸!",
           ),
         ],
       },
       {
+        topic: "힌트와 냥펀치",
         title: "막힐 땐 <em>이 버튼</em>을 눌러요",
+        note: "바꿀 곳이 없으면 판이 알아서 섞여요",
         examples: [
           example(
             "흰 테두리 <b>두 칸</b>을 바꿔요",
-            pair(tool(hint, "힌트"), grid(3, [4, 2, 4, 0, 4, 5], { pick: [1, 4] }), "tools"),
+            pair(
+              tool(hint, "힌트<small>몇 번이든</small>"),
+              grid(3, [4, 2, 4, 0, 4, 5], { pick: [1, 4] }),
+              "tools",
+            ),
             "전구를 누르면 바꿀 두 칸에 흰 테두리가 생겨요.",
+            "힌트를 봐도 이동 횟수는 그대로!",
           ),
           example(
             "원하는 곳을 누르면 <b>9칸</b>이 팡!",
@@ -146,65 +172,249 @@ window.AnimalPang = (() => {
               "tools",
             ),
             "냥펀치를 누르고 원하는 칸을 누르면 주변까지 아홉 칸이 터져요. 한 판에 한 번 쓸 수 있어요.",
+            "이동과 피버 횟수 모두 그대로!",
           ),
         ],
       },
       {
-        title: "<em>점수</em> 더 받는 법",
+        topic: "황금칸과 피버",
+        title: "<em>황금칸</em>과 피버",
         credit:
           '<small class="music-credit">피버 음악 · <a href="https://www.filippovicarelli.com/8bit-game-background-music" target="_blank" rel="noopener noreferrer">Magical Sun · Filippo Vicarelli</a><br><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> (모바일용 변환)</small>',
         examples: [
           example(
-            "<b>황금칸 6개</b>를 터뜨리면 보너스!",
-            grid(6, [0, 1, 2, 3, 4, 5], { gold: [0, 1, 2, 3, 4, 5] }),
-            "금색 바탕 위의 동물을 터뜨리면 황금칸이 깨져요.",
+            "황금칸을 <b>6칸씩</b> 터뜨려요",
+            '<div class="gold-example">' +
+              grid(6, [0, 1, 2, 3, 4, 5], { gold: [0, 1, 2, 3, 4, 5] }) +
+              strip(
+                [
+                  ["1단계", "+3,000점"],
+                  ["2단계", "+5,000점"],
+                  ["3단계", "+8,000점"],
+                ],
+                "gold-rewards",
+              ) +
+              "</div>",
+            "금색 칸의 동물을 터뜨려요. 여섯 칸을 깨면 1단계 3천 점, 2단계 5천 점, 3단계 8천 점을 받아요.",
           ),
           example(
-            "<b>30마리</b>를 터뜨리면 피버!",
-            '<div class="sample-fever"><span>피버<i></i></span><strong>다음 3번은 점수 2배!</strong></div>',
-            "피버 막대가 가득 차면 다음 세 번은 점수가 두 배예요.",
+            "<b>30마리</b>면 피버! 이땐 충전 멈춤",
+            '<div class="sample-fever"><span>피버<i></i></span><strong>다음 최대 3번은 2배!</strong></div>',
+            "피버 막대가 가득 차면 다음 이동부터 최대 세 번까지 점수가 두 배예요. 피버가 끝난 뒤 다시 충전돼요.",
+            "황금칸 보너스는 그대로예요",
           ),
         ],
       },
       {
-        title: "<em>4마리</em>를 한 줄로",
-        note: "화살표가 붙은 동물도 함께 맞춰요",
+        topic: "화살표 만들기",
+        title: "<em>4마리</em> 한 줄로 화살표 만들기",
+        note: "누르면 범위가 보이고, 맞추면 터져요",
         examples: [
           example(
-            "가로로 맞추면 <b>가로 한 줄</b>이 팡!",
+            "가로로 만들면 <b>가로 한 줄!</b>",
             pair(
               grid(4, [1, 1, 1, 1]),
-              grid(3, [2, 5, 0, 4, 1, 3, 0, 4, 5], { hit: [3, 4, 5], power: [4, 1] }),
+              grid(3, [2, 5, 0, 4, 1, 3, 0, 4, 5], { hit: [3, 4, 5], powers: { 4: 1 } }),
             ),
             "토끼 네 마리를 가로로 맞추면 가로 화살표가 생겨요. 이 토끼를 다시 맞추면 가로줄이 터져요.",
           ),
           example(
-            "세로로 맞추면 <b>세로 한 줄</b>이 팡!",
+            "세로로 만들면 <b>세로 한 줄!</b>",
             pair(
               grid(1, [0, 0, 0, 0]),
-              grid(3, [2, 4, 1, 3, 0, 4, 1, 5, 2], { hit: [1, 4, 7], power: [4, 2] }),
+              grid(3, [2, 4, 1, 3, 0, 4, 1, 5, 2], { hit: [1, 4, 7], powers: { 4: 2 } }),
             ),
             "고양이 네 마리를 세로로 맞추면 세로 화살표가 생겨요. 이 고양이를 다시 맞추면 세로줄이 터져요.",
           ),
         ],
       },
       {
+        topic: "폭탄과 무지개",
         title: "<em>폭탄</em>과 <em>무지개</em>",
         examples: [
           example(
-            "ㄱ자나 ㅗ자로 맞추면 <b>폭탄!</b>",
+            "두 줄이 만나면 <b>폭탄!</b> (ㄱ·ㅗ·＋)",
             pair(
               grid(3, [5, 5, 5, 0, 1, 5, 4, 2, 5], { hit: [0, 1, 2, 5, 8] }),
-              grid(3, nine, { hit: allNine, power: [4, 3] }),
+              grid(3, nine, { hit: allNine, powers: { 4: 3 } }),
             ),
             "같은 동물로 꺾인 두 줄을 만들면 폭탄이 생겨요. 폭탄을 함께 맞추면 주변 아홉 칸이 터져요.",
-            "폭탄도 같이 맞추면 주변 9칸이 팡!",
+            "같이 터뜨리면 주변 최대 9칸이 팡!",
           ),
           example(
-            "한 줄에 5마리면 <b>무지개!</b>",
-            pair(grid(5, [4, 4, 4, 4, 4]), grid(2, [4, 1], { power: [0, 4], pick: [0, 1] }), "rainbow"),
+            "한 줄에 <b>5마리 이상</b>이면 무지개 우선!",
+            pair(grid(5, [4, 4, 4, 4, 4]), grid(2, [4, 1], { powers: { 0: 4 }, pick: [0, 1] }), "rainbow"),
             "무지개가 달린 병아리를 토끼와 바꾸면 판 위의 모든 토끼가 터져요.",
             "토끼와 바꾸면 토끼가 모두 팡!",
+          ),
+        ],
+      },
+      {
+        topic: "특수 동물 바꾸기",
+        title: "<em>특수 동물끼리</em> 바꾸기",
+        note: "동물이 달라도 바로 터져요",
+        examples: [
+          example(
+            "<b>화살표·폭탄</b> 중 둘을 바꾸면",
+            pair(swapPowers(1, 3), footprint(false)),
+            "화살표끼리, 폭탄끼리 또는 화살표와 폭탄을 바꿔요. 도착한 칸을 중심으로 가로세로 최대 다섯 칸씩 터지고 두 효과도 함께 나와요.",
+            "도착 칸 주변 <b>최대 5×5</b> + 각 효과!",
+          ),
+          example(
+            "<b>무지개 두 마리</b>를 바꾸면",
+            pair(swapPowers(4, 4), footprint(true)),
+            "서로 이웃한 무지개 동물 두 마리를 바꾸면 게임판 전체가 터져요.",
+            "판 전체가 한 번에 팡!",
+          ),
+        ],
+      },
+      {
+        topic: "연쇄 효과",
+        title: "특수 효과가 <em>이어져요</em>",
+        note: "무지개가 맞으면 같은 동물 전부 팡!",
+        examples: [
+          example(
+            "화살표에 맞은 폭탄도 <b>팡!</b>",
+            pair(grid(3, nine, { powers: { 3: 1, 4: 3 }, pick: [3, 4] }), grid(3, nine, { hit: allNine })),
+            "화살표에 맞은 폭탄도 터져요. 별이나 냥펀치에 맞은 특수 동물도 효과를 내요.",
+            "별·냥펀치에 맞아도 <b>특수 효과 발동!</b>",
+          ),
+          example(
+            "<b>무지개</b>와 <b>화살표 토끼</b>를 바꾸면?",
+            pair(
+              swapPowers(4, 1),
+              grid(3, [1, 5, 2, 1, 4, 3, 2, 5, 1], { hit: [0, 3, 4, 5, 8], powers: { 3: 1 } }),
+            ),
+            "무지개와 특수 동물을 바꾸면 그 동물이 모두 터지고 특수 효과도 나와요.",
+            "모든 토끼와 가로 한 줄이 팡!",
+          ),
+        ],
+      },
+      {
+        topic: "콤보와 점수",
+        title: "연달아 터지면 <em>콤보!</em>",
+        note: "한 칸 100점 · 특수 동물 생성 +150점",
+        examples: [
+          example(
+            "한 번 움직여 <b>3칸씩</b> 계속 터지면",
+            strip(
+              [
+                ["1차", "300점"],
+                ["2차", "600점"],
+                ["3차", "900점"],
+              ],
+              "combo-example",
+            ),
+            "3칸씩 터진 예시예요. 첫 번째 300점, 두 번째 600점, 세 번째 900점을 더해 총 1,800점이에요.",
+            "두 번째는 <b>2배</b>, 세 번째는 <b>3배</b>…",
+          ),
+          example(
+            "<b>점수 옆 화살표</b>를 누르면",
+            card(replay, "1,800점", "3콤보 합계"),
+            "점수 옆의 둥근 화살표를 누르면 방금 얻은 점수를 차례별로 볼 수 있어요.",
+            "방금 받은 점수를 다시 볼 수 있어요",
+          ),
+        ],
+      },
+      {
+        topic: "오늘의 판과 별의 위치",
+        title: "매일 <em>모두 같은 판</em>으로!",
+        note: "한국 시간 밤 12시에 새 판이 열려요",
+        examples: [
+          example(
+            "같은 날엔 몇 번을 해도 <b>같은 시작</b>",
+            '<div class="same-board">' +
+              grid(3, nine, { gold: [2, 6] }) +
+              "<span>=</span>" +
+              grid(3, nine, { gold: [2, 6] }) +
+              "</div>",
+            "누구나 같은 날에는 동물과 황금칸의 시작 위치가 같아요.",
+            "이동 순서·방향과 냥펀치가 같으면",
+          ),
+          example(
+            "<b>별이 가는 칸</b>과 <b>새 동물</b>도 같아요",
+            card(squareStar, "힌트·기다리기", "결과에 영향 없음"),
+            "같은 순서로 두면 네모팡 별과 새로 떨어지는 동물도 같아요. 힌트를 보거나 기다려도 바뀌지 않아요.",
+            "앞선 수가 다르면 바뀔 수 있어요",
+          ),
+        ],
+      },
+      {
+        topic: "이어하기와 다시하기",
+        title: "<em>몇 번이든</em> 도전해요",
+        note: "첫 이동이나 냥펀치부터 1회로 세요",
+        examples: [
+          example(
+            "중간에 나갔다가 다시 들어오면",
+            card(art(2), "남은 이동 12번", "이어서 도전"),
+            "같은 날 같은 계정과 브라우저에서 다시 열면 저장된 판을 이어서 해요.",
+            "같은 날, 같은 브라우저에선 <b>이어서!</b>",
+          ),
+          example(
+            "<b>다시하기</b>는 처음부터 새 도전",
+            card(restart, "남은 이동 20번", "최고점은 그대로"),
+            "다시하기를 누르면 이번 판은 미완료로 남고 이미 쌓은 최고점과 도전 횟수는 유지돼요.",
+            "그만둔 판도 도전 횟수에 포함돼요",
+          ),
+        ],
+      },
+      {
+        topic: "기록·순위와 카톡 공유",
+        title: "<em>기록·순위</em>와 카톡 공유",
+        note: "끝낸 판 중 최고점으로 순위를 매겨요",
+        examples: [
+          example(
+            "<b>날짜</b>를 눌러 지난 기록도 봐요",
+            card(art(5), "모임 순위 · 내 기록", "동점이면 공동 순위"),
+            "날짜를 고르면 그날 모임 순위와 내 도전 기록을 볼 수 있어요. 내 기록에는 최근 20판이 나와요.",
+            "내 기록은 그날의 최근 20판까지",
+          ),
+          example(
+            "<b>카톡 공유</b>를 누르면",
+            card(art(0), "오늘 3회 도전", "최고 12,000점 · 2위"),
+            "오늘 도전 횟수와 최고점, 순위를 운동회 단체 채팅방에 보내요. 그림의 숫자는 예시예요.",
+            "오늘 기록을 운동회 톡방에 보내요",
+          ),
+        ],
+      },
+      {
+        topic: "소리와 진동",
+        title: "<em>소리와 진동</em> 조절하기",
+        note: "오른쪽 위에서 따로 켜고 꺼요",
+        examples: [
+          example(
+            "스피커로 효과음과 피버 음악을 켜요",
+            card('<span class="sample-speaker">' + speaker + "<b>!</b></span>", "소리 다시 연결"),
+            "스피커에 느낌표가 뜨면 스피커를 한 번 눌러 소리를 다시 연결해요.",
+            "느낌표가 뜨면 한 번 더 눌러요",
+          ),
+          example(
+            "휴대폰 그림을 누르면 <b>진동</b> 전환",
+            card(vibration, "진동 켜기 · 끄기"),
+            "진동을 지원하는 기기와 브라우저에서만 버튼이 보여요.",
+            "진동을 지원할 때만 버튼이 보여요",
+          ),
+        ],
+      },
+      {
+        topic: "선택 취소와 키보드",
+        title: "<em>선택 취소</em>와 키보드",
+        examples: [
+          example(
+            "고른 동물을 <b>다시 누르면 취소!</b>",
+            pair(grid(2, [0, 2], { pick: [0], point: 0 }), grid(2, [0, 2])),
+            "같은 칸을 한 번 더 누르면 선택이 풀려요. 냥펀치도 칸을 고르기 전에 취소할 수 있어요.",
+            "냥펀치도 다시 누르면 <b>취소</b>돼요",
+          ),
+          example(
+            "키보드는 <b>방향키</b>로 칸을 찾아요",
+            strip([
+              ["동물 선택", "Enter"],
+              ["바꾸기", "← ↑ ↓ →"],
+              ["선택 취소", "Esc"],
+            ]),
+            "게임판에서 방향키로 칸을 찾고 엔터를 누른 뒤 바꿀 방향을 눌러요. 이스케이프 키를 누르면 선택이 풀려요.",
+            "<b>Enter</b>로 고르고 바꿀 방향을 눌러요",
           ),
         ],
       },
@@ -832,7 +1042,9 @@ window.AnimalPang = (() => {
 </section></div>
 <dialog class="manual" aria-label="동물팡 놀이 방법">
   <div class="helpbox">
-    <header><b>놀이 방법 <span class="lesson-count"></span></b><button type="button" class="got">닫기<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></header>
+    <header><b>놀이 방법 <span class="lesson-count"></span></b>
+      <label class="lesson-menu">목차<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><select aria-label="놀이 방법 목차"></select></label>
+      <button type="button" class="got">닫기<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></header>
     <div class="lesson-steps" aria-hidden="true"></div>
     <div class="lesson-content" aria-live="polite" aria-atomic="true"></div>
     <footer><button type="button" class="lesson-back">이전</button><button type="button" class="lesson-next">다음</button></footer>
@@ -2443,11 +2655,13 @@ window.AnimalPang = (() => {
     const guide = $(".guide"),
       back = $(".lesson-back"),
       next = $(".lesson-next"),
+      menu = $(".lesson-menu select"),
       content = $(".lesson-content");
     let lessons,
       page = 0;
     function showLesson(index) {
       page = index;
+      menu.selectedIndex = page;
       const { title, note, examples, credit = "" } = lessons[page];
       $(".lesson-count").textContent = page + 1 + " / " + lessons.length;
       $(".lesson-steps").innerHTML = lessons
@@ -2467,12 +2681,23 @@ window.AnimalPang = (() => {
       arm(false);
       hideAward();
       msg.textContent = help;
-      lessons ??= guidePages($("#pd-hint svg").outerHTML, $(".punch svg").outerHTML);
+      if (!lessons) {
+        lessons = guidePages({
+          hint: $("#pd-hint svg").outerHTML,
+          paw: $(".punch svg").outerHTML,
+          replay: $(".score-replay svg").outerHTML,
+          restart: $(".restart svg").outerHTML,
+          speaker: $("#pd-sound svg").outerHTML.replace('id="pd-wave"', ""),
+          vibration: $("#pd-vibration svg").outerHTML,
+        });
+        lessons.forEach(({ topic }, i) => menu.add(new Option(i + 1 + ". " + topic, String(i))));
+      }
       showLesson(0);
       manual.showModal();
       next.focus({ preventScroll: true });
     };
     $(".got").onclick = () => manual.close();
+    menu.onchange = () => showLesson(menu.selectedIndex);
     back.onclick = () => {
       if (page > 0) showLesson(page - 1);
     };
@@ -2481,6 +2706,7 @@ window.AnimalPang = (() => {
       else manual.close();
     };
     manual.onkeydown = (e) => {
+      if (e.target === menu) return;
       if (e.key === "ArrowLeft" && page > 0) showLesson(page - 1);
       if (e.key === "ArrowRight" && page < lessons.length - 1) showLesson(page + 1);
     };

@@ -16,17 +16,55 @@ test("Daily board and identical input replay with a single free punch", () => {
   assert.notDeepEqual(main.game.b, create(seed + 1).game.b);
   for (let turn = 0; turn < 20; turn++) {
     if (turn === 5) {
-      main.play(0, 0, true);
-      replay.play(0, 0, true);
+      assert.deepEqual(main.play(0, 0, true), replay.play(0, 0, true));
       assert.equal(main.play(0, 0, true), null);
     }
     assert.deepEqual(main.game, replay.game);
     const move = main.hint();
-    main.play(...move);
-    replay.play(...move);
+    assert.deepEqual(main.play(...move), replay.play(...move));
   }
   assert.equal(main.game.left, 0);
   assert.deepEqual(main.game, replay.game);
+});
+test("Daily square targets and refills follow earlier moves, unaffected by hints or missed swaps", () => {
+  const first = create(seed),
+    replay = create(seed),
+    alternate = create(seed);
+  replay.hint();
+  assert.equal(replay.play(0, 1), null);
+  const original = first.play(4, 11);
+  assert.deepEqual(replay.play(4, 11), original);
+  assert.deepEqual(replay.game, first.game);
+  assert.ok(alternate.play(7, 14));
+  const later = alternate.play(4, 11).steps[0];
+  const square = (step) => step.hit.filter((cell) => !step.shots.includes(cell));
+  assert.deepEqual(square(later), square(original.steps[0]));
+  assert.notDeepEqual(later.shots, original.steps[0].shots);
+  assert.deepEqual(
+    restore(seed, [
+      [7, 14, false],
+      [4, 11, false],
+    ]).game,
+    alternate.game,
+  );
+});
+test("Special swaps cover the illustrated area plus each effect, matching pets or the entire board", () => {
+  for (const [left, right] of [
+    [1, 3],
+    [4, 1],
+    [4, 4],
+  ]) {
+    const e = create(seed);
+    const b = e.game.b;
+    b[30] += left * e.K;
+    b[31] += right * e.K;
+    const expected = e.ids.filter((i) => {
+      if (right === 4 || e.y(i) === 4) return true;
+      if (left === 4) return e.type(b[i]) === e.type(b[31]);
+      return Math.abs(e.x(i) - 3) <= 2 && Math.abs(e.y(i) - 4) <= 2;
+    });
+    assert.deepEqual(new Set(e.play(30, 31).steps[0].hit), new Set(expected));
+  }
 });
 test("Resume keeps fever, scores and the free punch, and rejects a broken move history", () => {
   const moves = [
@@ -745,6 +783,22 @@ test("Power badges, range previews, reaction sprites and guide fit a small phone
   await page.evaluate(() => {
     const field = document.querySelector("main").shadowRoot;
     window.sawReaction = false;
+    // Count from the actual end of the move, before Playwright's next polling cycle.
+    const replay = field.querySelector(".score-replay");
+    const award = field.querySelector(".payoff");
+    let settledAt;
+    const popup = new MutationObserver(() => {
+      if (replay.disabled) return;
+      if (settledAt == null && !award.hidden) {
+        settledAt = performance.now();
+        window.awardFits = award.clientWidth > 0 && award.scrollWidth <= award.clientWidth + 1;
+      } else if (settledAt != null && award.hidden) {
+        window.awardDuration = performance.now() - settledAt;
+        popup.disconnect();
+      }
+    });
+    popup.observe(replay, { attributes: true, attributeFilter: ["disabled"] });
+    popup.observe(award, { attributes: true, attributeFilter: ["hidden"] });
     new MutationObserver(() => {
       const face = field.querySelector(".reacting .pet");
       if (face && getComputedStyle(face).backgroundImage.includes("reactions.webp"))
@@ -758,9 +812,9 @@ test("Power badges, range previews, reaction sprites and guide fit a small phone
   await page.waitForFunction(() => !document.querySelector("main").shadowRoot.querySelector(".reacting"));
   await game.locator(".score-replay:enabled").waitFor({ timeout: 15000 });
   assert.equal(await page.evaluate(() => window.pulses[0]), 30);
-  await page.waitForTimeout(1200);
-  assert.ok(await game.locator(".payoff").isVisible());
-  assert.ok(await game.locator(".payoff").evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  await page.waitForFunction(() => window.awardDuration != null);
+  assert.ok(await page.evaluate(() => window.awardDuration >= 1200));
+  assert.ok(await page.evaluate(() => window.awardFits));
   assert.deepEqual(errors, []);
 });
 // Observe the real Web Audio output from Animal Pang in headless Chrome. Do not touch device volume.
@@ -1493,6 +1547,8 @@ test("Illustrated lessons fill the phone, preserve the round and support large t
   const modal = game.locator(".manual");
   const next = game.locator(".lesson-next");
   const back = game.locator(".lesson-back");
+  const menu = modal.locator(".lesson-menu select");
+  const pages = 14;
   for (const [width, height] of [
     [320, 568],
     [393, 852],
@@ -1506,9 +1562,11 @@ test("Illustrated lessons fill the phone, preserve the round and support large t
       "none",
     );
     const seen = [];
-    for (let n = 1; n <= 6; n++) {
+    assert.equal(await menu.locator("option").count(), pages);
+    for (let n = 1; n <= pages; n++) {
       assert.deepEqual(await modal.boundingBox(), { x: 0, y: 0, width, height });
-      assert.equal(await modal.locator(".lesson-count").textContent(), n + " / 6");
+      assert.equal(await modal.locator(".lesson-count").textContent(), n + " / " + pages);
+      assert.equal(await menu.inputValue(), String(n - 1));
       assert.ok(
         await modal
           .locator(".lesson-content")
@@ -1537,7 +1595,7 @@ test("Illustrated lessons fill the phone, preserve the round and support large t
         assert.equal(await examples.first().locator(".pop").count(), 4);
         assert.equal(await examples.last().locator(".square-star").count(), 2);
         assert.equal(await examples.last().locator(".gilded").count(), 2);
-        assert.match(await examples.last().innerText(), /황금칸 먼저, 없으면 무작위로/);
+        assert.match(await examples.last().innerText(), /황금칸부터, 부족하면 다른 칸/);
         assert.equal(
           await modal
             .locator(".square-star")
@@ -1549,19 +1607,42 @@ test("Illustrated lessons fill the phone, preserve the round and support large t
         assert.ok(await back.isHidden());
         await next.tap();
       }
-      if (n === 6) assert.equal(await next.textContent(), "게임으로");
+      if (n === 7) {
+        const footprints = modal.locator(".sample-footprint");
+        assert.equal(await footprints.first().locator(".lit, .line").count(), 27);
+        assert.equal(await footprints.first().locator(".line").count(), 7);
+        assert.equal(await footprints.last().locator(".lit").count(), 63);
+      }
+      if (n === pages) {
+        assert.match(await modal.locator(".lesson-content").innerText(), /Enter/);
+        assert.equal(await next.textContent(), "게임으로");
+        assert.equal(await game.locator("#pd-wave").count(), 1);
+      }
       await next.tap();
     }
-    assert.deepEqual(seen, ["1", "2", "3", "4"]);
+    assert.deepEqual([...new Set(seen)], ["1", "2", "3", "4"]);
     assert.ok(await modal.isHidden());
   }
   await guide.tap();
   await page.keyboard.press("ArrowRight");
-  assert.equal(await modal.locator(".lesson-count").textContent(), "2 / 6");
+  assert.equal(await modal.locator(".lesson-count").textContent(), "2 / " + pages);
+  await menu.selectOption({ label: "10. 오늘의 판과 별의 위치" });
+  assert.equal(await modal.locator(".lesson-count").textContent(), "10 / " + pages);
+  assert.match(await modal.locator(".lesson-content").innerText(), /별이 가는 칸과 새 동물도 같아요/);
+  await menu.selectOption({ label: "12. 기록·순위와 카톡 공유" });
+  assert.match(await modal.locator(".lesson-content").innerText(), /최근 20판/);
   await page.keyboard.press("Escape");
   await modal.waitFor({ state: "hidden" });
   assert.equal(await page.evaluate(() => localStorage.getItem("animal-pang-v1:fixture")), before);
   assert.equal(await game.locator("#pd-left").textContent(), "19");
   assert.ok(await game.locator(".restart").isEnabled());
+  await tiles.nth(4).press("Enter");
+  assert.equal(await tiles.nth(4).getAttribute("aria-pressed"), "true");
+  await page.keyboard.press("Escape");
+  assert.equal(await tiles.nth(4).getAttribute("aria-pressed"), "false");
+  await game.locator(".punch").tap();
+  await game.locator(".punch").tap();
+  assert.equal(await game.locator(".punch").getAttribute("aria-pressed"), "false");
+  assert.equal(await page.evaluate(() => localStorage.getItem("animal-pang-v1:fixture")), before);
   assert.deepEqual(errors, []);
 });
