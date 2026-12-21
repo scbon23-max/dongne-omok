@@ -16,7 +16,11 @@ alter table public.food_hunt_boards enable row level security;
 alter table public.food_hunt_runs enable row level security;
 revoke all on public.food_hunt_boards, public.food_hunt_runs from public, anon, authenticated;
 
-create function public.food_hunt_daily(
+create schema food_hunt_private;
+revoke all on schema food_hunt_private from public, anon, authenticated;
+grant usage on schema food_hunt_private to anon;
+
+create function food_hunt_private.play(
   p_nick text, p_hash text, p_day date default null, p_cell integer default null
 ) returns jsonb
 language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
@@ -29,7 +33,9 @@ declare
   stats jsonb;
   history jsonb;
 begin
-  if nullif(p_hash,'') is null or not exists (
+  -- This lobby uses the existing game account, not a Supabase Auth user.
+  -- A separate Auth session must never substitute for that identity.
+  if auth.uid() is not null or nullif(p_hash,'') is null or not exists (
     select 1 from public.accounts a where a.nickname=p_nick and a.pw_hash=p_hash
     and not coalesce(a.member_departed,false)
   ) then return jsonb_build_object('error','account'); end if;
@@ -83,7 +89,14 @@ begin
     'stats',stats,'history',history,'nickname',p_nick);
 end;
 $$;
-revoke all on function public.food_hunt_daily(text,text,date,integer) from public;
-grant execute on function public.food_hunt_daily(text,text,date,integer) to anon,authenticated;
+revoke all on function food_hunt_private.play(text,text,date,integer) from public, anon, authenticated;
+grant execute on function food_hunt_private.play(text,text,date,integer) to anon;
+create function public.food_hunt_daily(
+  p_nick text, p_hash text, p_day date default null, p_cell integer default null
+) returns jsonb language sql security invoker set search_path = '' as $$
+  select food_hunt_private.play(p_nick, p_hash, p_day, p_cell);
+$$;
+revoke all on function public.food_hunt_daily(text,text,date,integer) from public, anon, authenticated;
+grant execute on function public.food_hunt_daily(text,text,date,integer) to anon;
 notify pgrst, 'reload schema';
 commit;
