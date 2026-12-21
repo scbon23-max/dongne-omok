@@ -8672,21 +8672,17 @@ header.dongne-site-header a.dongne-logo-link img.dongne-logo{display:block;flex:
 #create-modal #create-solo-note { color: #465b66; font-size: 14px; text-align: center; word-break: keep-all; margin: 0 0 16px; }
 #foodgame { height: 100dvh; min-height: 0; overflow-y: auto; background: #fff8ef; }
 
-.food-guide{color:#0e2a3a;text-align:center;font-size:14px;line-height:1.55;word-break:keep-all;text-wrap:pretty}
+.food-guide{color:#0e2a3a;text-align:center;font-size:clamp(13px,3.6vw,15px);line-height:1.55;word-break:keep-all;text-wrap:balance}
 .food-guide p{margin:10px 0 0;line-height:inherit}
-.food-guide p:first-child{margin:2px 0 0;font-size:16px}
-.food-guide .food-example{display:flex;align-items:center;justify-content:space-evenly;gap:10px;margin:14px 0;padding:15px 5px;background:#fff;border:1.5px solid #0e2a3a;box-shadow:2px 2px 0 #0e2a3a;border-radius:14px}
-.food-guide .steps{display:grid;grid-template-columns:1fr 21px 1fr;grid-template-rows:1fr 22px 1fr;place-items:center;color:#526976;font-weight:900;font-size:17px;line-height:1}
-.food-guide .steps b,.food-guide .steps i{display:grid;place-items:center;width:clamp(37px,11.5vw,47px);aspect-ratio:1;border-radius:10px;background:#fff5cd;border:1.5px solid #0e2a3a;box-shadow:1px 2px 0 #0e2a3a;font:900 22px DongnePoster,system-ui}
-.food-guide .steps b:first-child{background:#ffdaa4;color:#853511}
-.food-guide .steps b.cake{position:relative;animation-delay:.8s}
-.food-guide .steps .cake:after{content:"✓";position:absolute;right:-5px;top:-6px;padding:1px;background:#127964;color:white;border:2px solid white;border-radius:50%;width:16px;font:900 12px/16px system-ui}
-.food-guide .steps span:nth-child(4){grid-area:2/3}
-.food-guide .steps i{grid-area:3/1;background:#31556a;color:#afc9d2}
-.food-guide .steps b:last-child{grid-area:3/3;animation-delay:1.6s}
-.food-guide .food-count{display:grid;text-align:left;gap:9px;font-size:13px;letter-spacing:-.04em}
-.food-guide .food-count strong{display:inline-block;color:#a13913;min-width:2.2em}
+.food-guide p:first-child{margin:2px 0 0;font-size:17px}
+.food-guide p b{color:#a13913}
+.food-guide .steps{display:grid;grid-template-columns:1fr auto 38px auto 1fr;grid-template-rows:auto 28px auto;place-items:center;margin:14px 0;padding:16px 0;background:white;border:1.5px solid #0e2a3a;box-shadow:2px 2px 0 #0e2a3a;border-radius:14px;font-weight:800;line-height:1}
+.food-guide .steps b{display:grid;place-items:center;width:clamp(44px,13vw,52px);aspect-ratio:1;border-radius:11px;background:#ffdaa4;color:#853511;border:1.5px solid #0e2a3a;box-shadow:1px 2px 0 #0e2a3a;font:900 25px DongnePoster,system-ui}
+.food-guide .steps i{font:900 22px/1 system-ui;color:#a13913}
+.food-guide .steps .cake{position:relative;background:#fff5cd;animation-delay:.8s}
+.food-guide .steps .cake:after{content:"✓";position:absolute;right:-6px;top:-7px;background:#127964;color:white;border:2px solid white;border-radius:50%;width:18px;font:900 12px/18px system-ui}
+.food-guide .steps i:nth-of-type(2){grid-area:2/4}
+.food-guide .steps .target{grid-area:3/4;background:#fff5cd;animation-delay:1.6s}
+.food-guide .steps span:last-child{grid-area:3/5;color:#a13913}
 .food-guide .food-tip{padding:10px 4px;border-radius:10px;background:#ffebd8;color:#713015}
-.food-guide p:last-child{font-size:13px;color:#536975}
-@media(max-width:355px){.food-guide{font-size:13px}.food-guide .food-count{font-size:12px}}
 @media(prefers-reduced-motion:no-preference){.food-guide .steps b{animation:foodStep 3.2s infinite}@keyframes foodStep{0%,28%,100%{transform:none}10%,18%{transform:translateY(-3px) scale(1.08);box-shadow:2px 4px 0 #0e2a3a}}}
