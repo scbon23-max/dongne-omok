@@ -915,13 +915,13 @@ window.AnimalPang = (() => {
     if (runnerUp) return runnerUp.place + "위보다 " + number(mine.best - runnerUp.best) + "점 앞서요!";
     return number(mine.tries) + "회 도전 · 1위 축하해요!";
   }
-  // One ambient gesture across the whole board. Only the rendered tiles are
-  // sampled, never the daily game's random sequence or its hint engine.
+  // Sample rendered tiles without consuming the daily game's random sequence.
   function idlePets(field, board, cover, motion, signal, quiet) {
     const root = field.parentElement;
+    const active = [],
+      previous = new Set();
     let timer,
-      pet,
-      previous = -1,
+      cleanup,
       away = false;
     const allowed = () =>
       !signal.aborted &&
@@ -932,39 +932,38 @@ window.AnimalPang = (() => {
       !field.hidden &&
       cover.hidden &&
       !root.querySelector("dialog[open]");
-    function clearPet() {
-      pet?.classList.remove("idling");
-      pet = null;
+    function clearPets() {
+      clearTimeout(cleanup);
+      for (const pet of active) pet.classList.remove("idling");
+      active.length = 0;
     }
     function pause() {
       clearTimeout(timer);
       timer = null;
-      clearPet();
+      clearPets();
     }
     function schedule() {
       if (!allowed()) return pause();
-      if (!timer) timer = setTimeout(show, 12000 + Math.random() * 9000);
+      if (!timer) timer = setTimeout(show, 5000 + Math.floor(Math.random() * 5001));
     }
     function show() {
       timer = null;
-      if (!allowed()) return;
+      if (!allowed()) return pause();
       if (quiet() && !board.querySelector(".suggest")) {
-        const choices = [...board.querySelectorAll(".tile:not(.gold, .power, .reacting, .aim)")].filter(
-          (tile) => Number(tile.dataset.ball) !== previous,
-        );
-        const tile = choices[Math.floor(Math.random() * choices.length)];
-        if (tile) {
-          previous = Number(tile.dataset.ball);
-          pet = tile.querySelector(".pet");
+        const tiles = [...board.querySelectorAll(".tile:not(.gold, .power, .reacting, .aim)")];
+        const count = Math.min(tiles.length, 1 + Math.floor(Math.random() * 5));
+        const others = tiles.filter((tile) => !previous.has(tile));
+        const choices = others.length >= count ? others : tiles;
+        previous.clear();
+        for (let i = 0; i < count; i++) {
+          const [tile] = choices.splice(Math.floor(Math.random() * choices.length), 1);
+          previous.add(tile);
+          const pet = tile.querySelector(".pet");
+          active.push(pet);
           pet.classList.add("idling");
-          // The longest gesture is under 0.8s. Clean up even if CSS animations are blocked.
-          timer = setTimeout(() => {
-            timer = null;
-            clearPet();
-            schedule();
-          }, 800);
-          return;
         }
+        // Cleaning up the longest animation must not extend the interval between starts.
+        if (active.length) cleanup = setTimeout(clearPets, 800);
       }
       schedule();
     }
@@ -972,7 +971,7 @@ window.AnimalPang = (() => {
     for (const node of [field, cover, ...root.querySelectorAll("dialog")])
       observer.observe(node, { attributes: true, attributeFilter: ["hidden", "open"] });
     for (const type of ["pointerdown", "keydown", "click"])
-      root.addEventListener(type, clearPet, { capture: true, passive: true, signal });
+      root.addEventListener(type, clearPets, { capture: true, passive: true, signal });
     const leave = () => {
       away = true;
       pause();

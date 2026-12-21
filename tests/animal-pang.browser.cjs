@@ -365,11 +365,16 @@ async function phone(t, withPowers = false, iphone = false) {
   await game.locator(".with-reactions").waitFor();
   return { page, game, tiles, errors };
 }
-test("Idle gestures animate one ordinary animal at a time, without changing the round", async (t) => {
+test("Idle gestures pick 1–5 different tiles every 5–10 seconds without changing the round", async (t) => {
   const { page, game, tiles, errors } = await phone(t, true);
   await game.locator(".return").tap();
-  await page.clock.install();
-  await page.evaluate(() => window.startRound());
+  const time = new Date("2026-12-21T03:00:00Z");
+  await page.clock.install({ time });
+  await page.clock.pauseAt(new Date(time.getTime() + 10000));
+  await page.evaluate(() => {
+    Math.random = () => 0;
+    window.startRound();
+  });
   await game.locator(".with-reactions").waitFor();
   const idle = game.locator(".idling");
   const state = () =>
@@ -380,36 +385,52 @@ test("Idle gestures animate one ordinary animal at a time, without changing the 
     ]);
   const before = await state();
   const names = ["cat-blink", "bunny-ear", "frog-hop", "trunk-sway", "chick-tuft", "panda-peek"];
-  await page.clock.fastForward(10000);
-  assert.equal(await idle.count(), 0);
+  let untilNext = 5000;
+  let previous = [];
   for (const [species, name] of names.entries()) {
-    // Aim each draw at an eligible tile on this seed, including both edges of the sprite sheet.
-    await game.evaluate((host, species) => {
-      const choices = [...host.shadowRoot.querySelectorAll(".tile:not(.gold, .power)")].filter(
-        (t) => +t.dataset.ball !== species - 1,
-      );
-      const index = choices.findIndex((t) => +t.dataset.ball === species);
-      if (index < 0) throw new Error("Species missing from fixture");
-      Math.random = () => (index + 0.5) / choices.length;
-    }, species);
-    await page.clock.fastForward(21000);
-    assert.equal(await idle.count(), 1);
+    const count = Math.min(species + 1, 5);
+    const delay = species % 2 === 0 ? 10000 : 5000;
+    // Force both timing boundaries and each group size, aiming the first draw at each species.
+    await game.evaluate(
+      (host, { species, count, delay, previous }) => {
+        const choices = [...host.shadowRoot.querySelectorAll(".tile:not(.gold, .power)")].filter(
+          (t) => !previous.includes(t.dataset.at),
+        );
+        const index = choices.findIndex((t) => +t.dataset.ball === species);
+        if (index < 0) throw new Error("Species missing from fixture");
+        const draws = [(count - 0.5) / 5, (index + 0.5) / choices.length, ...Array(count - 1).fill(0)];
+        Math.random = () => draws.shift() ?? (delay === 10000 ? 0.99999 : 0);
+      },
+      { species, count, delay, previous },
+    );
+    await page.clock.runFor(untilNext - 1);
+    assert.equal(await idle.count(), 0);
+    await page.clock.runFor(1);
+    assert.equal(await idle.count(), count);
     assert.equal(await game.locator(".tile:is(.gold, .power) .idling").count(), 0);
-    const animations = await idle.evaluate((pet) =>
-      [null, "::before", "::after"].map((part) => getComputedStyle(pet, part).animationName),
+    const indices = await idle.evaluateAll((pets) => pets.map((pet) => pet.closest(".tile").dataset.at));
+    assert.ok(indices.every((i) => !previous.includes(i)));
+    previous = indices;
+    const animations = await idle.evaluateAll((pets) =>
+      pets.flatMap((pet) =>
+        [null, "::before", "::after"].map((part) => getComputedStyle(pet, part).animationName),
+      ),
     );
     assert.ok(animations.includes(name), animations.join(", "));
-    await page.clock.fastForward(850);
+    await page.clock.runFor(800);
     assert.equal(await idle.count(), 0);
+    untilNext = delay - 800;
   }
   assert.deepEqual(await state(), before);
-  await page.clock.fastForward(21000);
-  assert.equal(await idle.count(), 1);
+  await page.evaluate(() => {
+    Math.random = () => 0.99;
+  });
+  await page.clock.runFor(untilNext);
+  assert.equal(await idle.count(), 5);
   await tiles.first().tap();
   assert.equal(await idle.count(), 0);
-  await page.clock.fastForward(850);
   const staysStill = async () => {
-    await page.clock.fastForward(21000);
+    await page.clock.fastForward(10000);
     assert.equal(await idle.count(), 0);
   };
   await staysStill();
@@ -421,16 +442,16 @@ test("Idle gestures animate one ordinary animal at a time, without changing the 
   await game.locator(".guide").tap();
   await staysStill();
   await game.locator(".got").tap();
-  await page.clock.fastForward(21000);
-  assert.equal(await idle.count(), 1);
+  await page.clock.fastForward(10000);
+  assert.equal(await idle.count(), 5);
   await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
   assert.equal(await idle.count(), 0);
   await staysStill();
   await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
-  await page.clock.fastForward(21000);
-  assert.equal(await idle.count(), 1);
+  await page.clock.fastForward(10000);
+  assert.equal(await idle.count(), 5);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await idle.waitFor({ state: "detached" });
+  await idle.first().waitFor({ state: "detached" });
   await staysStill();
   assert.deepEqual(errors, []);
 });
@@ -446,7 +467,7 @@ test("Idle gestures stay off throughout a resumed fever round", async (t) => {
   await page.evaluate(() => window.startRound());
   await game.locator(".fever-heading").waitFor();
   for (let i = 0; i < 3; i++) {
-    await page.clock.fastForward(21000);
+    await page.clock.fastForward(10000);
     assert.equal(await game.locator(".idling").count(), 0);
   }
   assert.deepEqual(errors, []);
