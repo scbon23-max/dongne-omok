@@ -1701,6 +1701,8 @@ window.AnimalPang = (() => {
       }
     }
     // A turn owns one ticket. Cascades edit it in place instead of racing independent popups.
+    // Time after the board settles, including the fade. Manual review stays open.
+    const popupMs = { normal: 1000, special: 1500, fever: 1700, fade: 150 };
     const ticket = $(".payoff"),
       replay = $(".score-replay"),
       recent = $(".last-score");
@@ -1866,17 +1868,19 @@ window.AnimalPang = (() => {
       }
       replay.setAttribute("aria-expanded", "true");
       if (review) return;
+      const duration = ignition ? popupMs.fever : special ? popupMs.special : popupMs.normal;
+      const fade = reduced() ? 0 : popupMs.fade;
       ticketTimer = setTimeout(
         () => {
           leaveAnimation = animate(
             ticket,
             [{ opacity: 1 }, { transform: "translateY(-10px) scale(.96)", opacity: 0 }],
-            218,
+            fade,
           );
           if (leaveAnimation) leaveAnimation.onfinish = hideAward;
           else hideAward();
         },
-        special ? 2500 : 1650,
+        duration - fade,
       );
     }
     function collectAward(data, step) {
