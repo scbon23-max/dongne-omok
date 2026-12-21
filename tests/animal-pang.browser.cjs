@@ -127,6 +127,8 @@ test("Menu visibility, account sessions, ranked results and one-click sharing", 
     };
     await launch();
     assert.equal(await tiles.count(), 63);
+    const restart = field.locator(".restart");
+    assert.ok(await restart.isDisabled());
     assert.equal(await field.locator("#pd-vibration").getAttribute("aria-pressed"), "false");
     const engine = create(seed);
     const initial = JSON.stringify(engine.game.b);
@@ -175,6 +177,7 @@ test("Menu visibility, account sessions, ranked results and one-click sharing", 
     assert.equal(await field.locator("#pd-left").textContent(), "19");
     for (let i = 1; i < 20; i++) await step();
     await field.locator(".actions .share:enabled").waitFor();
+    assert.ok(await restart.isHidden());
     assert.equal(runs.size, 1);
     assert.equal([...runs.values()][0], engine.game.score);
     await field.locator(".history").tap();
@@ -202,8 +205,41 @@ test("Menu visibility, account sessions, ranked results and one-click sharing", 
     );
     await field.locator(".punch").tap();
     await tiles.nth(20).tap();
-    await page.waitForTimeout(300);
+    await field.locator(".restart:enabled").waitFor();
+    await field.locator(".daily").filter({ hasText: "2회 도전" }).waitFor();
     assert.equal(runs.size, 2);
+    const daily = await field.locator(".daily").textContent();
+    const partial = await field.locator("#pd-score").textContent();
+    assert.notEqual(partial, "0");
+    await restart.tap();
+    await field.locator(".resume").tap();
+    assert.equal(await field.locator("#pd-score").textContent(), partial);
+    assert.ok(await field.locator(".punch").isDisabled());
+    await restart.tap();
+    await field.locator(".confirm-restart").tap();
+    assert.equal(await field.locator("#pd-score").textContent(), "0");
+    assert.equal(await field.locator("#pd-combo").textContent(), "0");
+    assert.equal(await field.locator("#pd-left").textContent(), "20");
+    assert.equal(await field.locator(".daily").textContent(), daily);
+    assert.ok(await field.locator(".punch").isEnabled());
+    assert.ok(await replay.isDisabled());
+    assert.ok(await restart.isDisabled());
+    assert.equal(runs.size, 2);
+    await field.locator(".return").tap();
+    await menu();
+    await launch();
+    assert.equal(
+      JSON.stringify(await tiles.evaluateAll((ns) => ns.map((n) => Number(n.dataset.ball)))),
+      initial,
+    );
+    assert.ok(await restart.isDisabled());
+    await tiles.nth(3).tap();
+    await tiles.nth(4).tap();
+    await field.locator(".daily").filter({ hasText: "3회 도전" }).waitFor();
+    assert.equal(runs.size, 3);
+    assert.deepEqual([...runs.values()], [engine.game.score, null, null]);
+    assert.equal(calls.filter((b) => b.p_action === "finish").length, 1);
+    assert.equal(calls.filter((b) => b.p_action === "share").length, 1);
     assert.equal(
       calls.every((b) => b.p_nick === nickname && b.p_hash === "fixture"),
       true,
@@ -265,12 +301,13 @@ async function phone(t, withPowers = false) {
         history: [],
         status: "unavailable",
       };
+      window.gameRequest = async () => data;
       window.startRound = () =>
         AnimalPang.enter(document.querySelector("main"), {
           assetUrl: (path) => path,
           nickname: "fixture",
           leave() {},
-          request: async () => data,
+          request: (...args) => window.gameRequest(...args),
         });
       window.startRound();
     },
@@ -281,6 +318,48 @@ async function phone(t, withPowers = false) {
   await game.locator(".with-reactions").waitFor();
   return { page, game, tiles, errors };
 }
+test("Restart preserves the current run if saving fails or the player cancels a delayed retry", async (t) => {
+  const { page, game, tiles, errors } = await phone(t);
+  await page.evaluate(() => {
+    const request = window.gameRequest;
+    window.ids = [];
+    window.gameRequest = async (action, day, id) => {
+      if (action === "start") {
+        window.ids.push(id);
+        if (window.ids.length < 3) throw new Error("offline");
+        await new Promise((resolve) => {
+          window.unblock = resolve;
+        });
+      }
+      return request();
+    };
+  });
+  const restart = game.locator(".restart");
+  const confirm = game.locator(".confirm-restart");
+  const box = game.locator(".restart-box");
+  await tiles.nth(3).tap();
+  await tiles.nth(4).tap();
+  await game.locator(".restart:enabled").waitFor();
+  await restart.tap();
+  await confirm.tap();
+  assert.ok(await box.isVisible());
+  assert.equal(await game.locator("#pd-left").textContent(), "19");
+  await confirm.tap();
+  assert.ok(await confirm.isDisabled());
+  await game.locator(".resume").tap();
+  await restart.tap();
+  await page.evaluate(() => window.unblock());
+  await game.locator(".confirm-restart:enabled").waitFor();
+  assert.ok(await box.isVisible());
+  assert.equal(await game.locator("#pd-left").textContent(), "19");
+  await confirm.tap();
+  assert.equal(await game.locator("#pd-left").textContent(), "20");
+  assert.equal(await game.locator("#pd-score").textContent(), "0");
+  const ids = await page.evaluate(() => window.ids);
+  assert.equal(ids.length, 3);
+  assert.equal(new Set(ids).size, 1);
+  assert.deepEqual(errors, []);
+});
 test("Mobile vibration follows impacts, respects independent settings and handles unsupported devices", async (t) => {
   const { page, game, tiles, errors } = await phone(t);
   const vibration = game.locator("#pd-vibration");

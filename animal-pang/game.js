@@ -215,7 +215,11 @@ window.AnimalPang = (() => {
 <button class="sound" type="button" id="pd-sound" aria-label="효과음" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9H7L13 4V20L7 15H3Z"/><path id="pd-wave" d="M17 10L22 15M17 15L22 10"/></svg></button>
 </div>
 </div>
-<div class="recordbar"><span class="daily">오늘의 기록</span><button class="ranks" type="button">기록·순위 ›</button></div>
+<div class="recordbar">
+  <span class="daily">오늘의 기록</span>
+  <button class="restart" type="button" aria-haspopup="dialog" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v6h-6M20 10a8.5 8.5 0 1 0 .2 4"/></svg>다시하기</button>
+  <button class="ranks" type="button">기록·순위 ›</button>
+</div>
 <div class="dash">
 <div><span>남은 이동</span><b id="pd-left">20</b></div>
 <div class="score-cell"><span>점수</span><b id="pd-score">0</b><button type="button" class="score-replay" disabled aria-label="직전 득점 다시 보기" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v6h6M4 11a8 8 0 1 1 2 7M12 8v5l3 1"/></svg></button></div>
@@ -263,6 +267,15 @@ window.AnimalPang = (() => {
 <button class="guide" type="button" aria-label="놀이 방법"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 4 3q-1 .35-1 2M12 17h.01"/></svg></button>
 </div>
 </div>
+<dialog class="restart-box" aria-labelledby="restart-title" aria-describedby="restart-note">
+  <h3 id="restart-title">처음부터 다시 할까요?</h3>
+  <p id="restart-note">이번 판은 미완료로 남아요.<br>최고 기록과 도전 횟수는 그대로예요.</p>
+  <p class="restart-status" role="status" hidden></p>
+  <div class="restart-actions">
+    <button type="button" class="resume" autofocus>계속하기</button>
+    <button type="button" class="confirm-restart">다시하기</button>
+  </div>
+</dialog>
 <dialog class="ranking" aria-label="동물팡 기록과 순위">
 <div class="rank-head"><b>기록과 순위</b><button class="close" aria-label="닫기">✕</button></div>
 <div class="days"><button class="prev" aria-label="전날">‹</button><input type="date" aria-label="기록 날짜"><button class="next" aria-label="다음 날">›</button></div>
@@ -301,6 +314,9 @@ window.AnimalPang = (() => {
     const field = $("#pang-day"),
       loading = $(".loading"),
       dialog = $(".ranking"),
+      restart = $(".restart"),
+      restartBox = $(".restart-box"),
+      confirmRestart = $(".confirm-restart"),
       date = $(".days input");
     field.hidden = true;
     const key = "animal-pang-v1:" + api.nickname;
@@ -322,6 +338,7 @@ window.AnimalPang = (() => {
       sharing = false,
       failed = false,
       view = 0,
+      restartView = 0,
       revision = 0,
       loadId = 0;
     const lifetime = new AbortController();
@@ -332,6 +349,7 @@ window.AnimalPang = (() => {
       clearTimeout(pollTimer);
       lifetime.abort();
       if (dialog.open) dialog.close();
+      if (restartBox.open) restartBox.close();
       silence();
       hideAward();
       host.replaceChildren();
@@ -403,6 +421,7 @@ window.AnimalPang = (() => {
       loading.hidden = false;
       $(".retry").hidden = true;
       if (dialog.open) dialog.close();
+      if (restartBox.open) restartBox.close();
       $(".loading span").textContent = "오늘의 동물팡을 준비하고 있어요.";
       try {
         const data = await request();
@@ -411,10 +430,10 @@ window.AnimalPang = (() => {
         clock = formatDay();
         if (data.day !== data.today || data.seed !== Number(data.day.replaceAll("-", "")))
           throw Error("seed");
+        manual.hidden = true;
         begin(data.seed, read());
         field.hidden = false;
         loading.hidden = true;
-        manual.hidden = true;
         $(".bottom").inert = false;
         if (run.moves.length) syncRun();
         else scheduleStatus();
@@ -469,7 +488,22 @@ window.AnimalPang = (() => {
       $(".ranking .share").hidden = data.day !== server.today || !data.mine?.best;
       renderSummary();
     }
+    function renderRestart() {
+      restart.hidden = !game.left;
+      restart.disabled = locked || !manual.hidden || !run.moves.length || !game.left || sharing;
+      if (!restartBox.open) return;
+      const status = $(".restart-status");
+      status.hidden = !pending && !failed;
+      status.textContent = pending
+        ? "도전 횟수를 저장하고 있어요…"
+        : failed
+          ? "도전 횟수를 저장하지 못했어요. 연결을 확인해 주세요."
+          : "";
+      confirmRestart.disabled = pending || restart.disabled;
+      confirmRestart.textContent = failed ? "저장 후 다시하기" : "다시하기";
+    }
     function renderSummary() {
+      renderRestart();
       const mine = server.mine;
       $(".daily").textContent = failed ? "기록 저장 대기 중" : summary(mine);
       $(".standings").textContent = failed
@@ -918,7 +952,10 @@ window.AnimalPang = (() => {
       renderSummary();
     }
     function reset() {
+      stopVibration();
       hideAward();
+      fx.replaceChildren();
+      balls.forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
       lastAward = null;
       recent.textContent = "";
       replay.disabled = true;
@@ -1323,6 +1360,7 @@ window.AnimalPang = (() => {
       replay.disabled = true;
       replay.dataset.review = "off";
       locked = true;
+      restart.disabled = true;
       press = null;
       choose();
       arm(false);
@@ -1514,6 +1552,7 @@ window.AnimalPang = (() => {
         metrics();
         result();
         locked = false;
+        renderRestart();
         replay.disabled = !lastAward || !game.left;
         if (valid() && !game.left) $(".again").focus({ preventScroll: true });
       }
@@ -1602,6 +1641,24 @@ window.AnimalPang = (() => {
       msg.textContent = "흰 테두리 둘을 바꿔요!";
     };
     $("#pd-sound").onclick = toggleSound;
+    restart.onclick = () => {
+      if (restart.disabled || needsNewDay()) return;
+      restartView++;
+      press = null;
+      restartBox.showModal();
+      renderRestart();
+    };
+    $(".resume").onclick = () => restartBox.close();
+    confirmRestart.onclick = async () => {
+      if (confirmRestart.disabled || !restartBox.open || needsNewDay()) return;
+      // Keep the original run ID until its first move has been counted.
+      const token = restartView;
+      if (failed) await syncRun();
+      if (!valid() || token !== restartView || !restartBox.open || failed || pending || needsNewDay()) return;
+      restartBox.close();
+      begin(server.seed, null);
+      tiles[0].focus({ preventScroll: true });
+    };
     $(".again").onclick = () => {
       if (locked || game.left) return;
       if (needsNewDay() || pending || sharing) return;
@@ -1627,6 +1684,7 @@ window.AnimalPang = (() => {
       press = null;
       hideAward();
       manual.hidden = !on;
+      renderRestart();
       board.inert = on;
       $(".bottom").inert = on;
       if (on) $(".got").focus({ preventScroll: true });

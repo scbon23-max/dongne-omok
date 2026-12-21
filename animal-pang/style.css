@@ -945,11 +945,30 @@ button:disabled {
   min-height: 32px;
   gap: 2%;
 }
-#pang-day .ranks {
+#pang-day .daily {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+#pang-day .ranks,
+#pang-day .restart {
   color: #a33512;
   flex-shrink: 0;
   min-height: 34px;
   font-weight: 900;
+}
+#pang-day .restart {
+  gap: 3px;
+  padding: 0 1.8%;
+  color: var(--ink);
+}
+#pang-day .restart svg {
+  width: 1.35em;
+  height: 1.35em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 #pang-day .standings {
   margin: 3% auto;
@@ -967,6 +986,7 @@ button:disabled {
   width: 94%;
 }
 #pang-day .actions button,
+.restart-actions button,
 .ranking .share,
 .loading button {
   min-height: 42px;
@@ -998,7 +1018,8 @@ button:disabled {
 #pang-day .punch span {
   padding: 6px;
 }
-.ranking {
+.ranking,
+.restart-box {
   padding: 18px;
   border: 2px solid #0e2a3a;
   border-radius: 19px;
@@ -1009,8 +1030,42 @@ button:disabled {
   max-height: 86dvh;
   overscroll-behavior: contain;
 }
-.ranking::backdrop {
+.ranking::backdrop,
+.restart-box::backdrop {
   background: #061d2cc4;
+}
+.restart-box {
+  width: min(90%, 330px);
+  padding: 24px 18px 20px;
+  text-align: center;
+  overflow-wrap: break-word;
+  word-break: keep-all;
+}
+.restart-box h3 {
+  margin: 0;
+  font: 900 22px/1.3 DongnePoster, "Malgun Gothic", sans-serif;
+}
+.restart-box p {
+  margin: 12px 0 18px;
+  line-height: 1.6;
+  color: #395764;
+}
+.restart-box .restart-status {
+  color: #a33512;
+  font-size: 13px;
+}
+.restart-actions {
+  display: flex;
+  gap: 10px;
+}
+.restart-actions button {
+  min-height: 46px;
+  font-size: 14px;
+  touch-action: manipulation;
+}
+.restart-actions .confirm-restart {
+  background: #f3612a;
+  color: white;
 }
 .rank-head,
 .days,
