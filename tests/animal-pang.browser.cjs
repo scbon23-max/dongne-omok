@@ -73,11 +73,10 @@ test("Clearing all three gold stages awards each bonus once and reports all 18 t
 test("Menu visibility, account sessions, ranked results and one-click sharing", async (t) => {
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   t.after(() => browser.close());
-  for (const [nickname, admin, owner] of [
-    ["일반", false, false],
-    ["다른운영자", true, false],
-    ["구나", false, false],
-    ["구나", true, true],
+  for (const [nickname, admin] of [
+    ["일반", false],
+    ["다른운영자", true],
+    ["구나", true],
   ]) {
     const page = await browser.newPage({
       viewport: { width: 360, height: 740 },
@@ -151,13 +150,9 @@ test("Menu visibility, account sessions, ranked results and one-click sharing", 
       await page.addScriptTag({ path: path.join(base, file) });
     const menu = async () => page.evaluate(() => document.querySelector("#create-room-btn").click());
     await menu();
-    assert.equal(await page.locator("#create-game [data-game=animal]").count(), Number(owner));
+    assert.equal(await page.locator("#create-game [data-game=animal]").count(), 1);
     assert.equal(await page.locator("#create-game [data-game=food]").count(), 1);
-    if (!owner) {
-      assert.equal(calls.length, 0);
-      await page.close();
-      continue;
-    }
+    assert.equal(calls.length, 0);
     const field = page.locator("#animalgame"),
       tiles = field.locator(".tile");
     const launch = async () => {
@@ -169,6 +164,13 @@ test("Menu visibility, account sessions, ranked results and one-click sharing", 
     };
     await launch();
     assert.equal(await tiles.count(), 63);
+    assert.equal(calls[0].p_nick, nickname);
+    assert.equal(calls[0].p_action, "board");
+    if (admin) {
+      assert.deepEqual(errors, []);
+      await page.close();
+      continue;
+    }
     const restart = field.locator(".restart");
     assert.ok(await restart.isDisabled());
     assert.equal(await field.locator("#pd-vibration").getAttribute("aria-pressed"), "false");

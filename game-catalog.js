@@ -134,7 +134,6 @@ window.GameCatalog = (function () {
       name: "동물팡",
       rankable: false,
       solo: true,
-      ownerOnly: true,
       discoverable: false,
       controller: "AnimalPang",
       screenId: "animalgame"

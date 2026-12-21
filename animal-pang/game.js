@@ -1137,7 +1137,7 @@ window.AnimalPang = (() => {
       } catch (e) {
         if (!valid() || n !== loadId) return;
         $(".loading span").textContent =
-          e.message === "account" ? "현재 구나님만 이용할 수 있어요." : "오늘의 판을 불러오지 못했어요.";
+          e.message === "account" ? "게임방에 다시 로그인해 주세요." : "오늘의 판을 불러오지 못했어요.";
         $(".retry").hidden = false;
       }
     }

@@ -11,13 +11,14 @@ test("animal records, ranking, sharing, snack compatibility", async (t) => {
   await db.exec(`create role anon; create role authenticated; create schema auth;
  create function auth.uid() returns uuid language sql as $$select null::uuid$$;
  create table public.accounts(nickname text primary key,pw_hash text,member_departed boolean default false,is_admin boolean default false);
- insert into public.accounts values ('구나','test',false,true),('B','test',false,true),('C','test',false,false);`);
+ insert into public.accounts values ('구나','test',false,true),('B','test',false,true),('C','test',false,false),('D','test',true,false);`);
   for (const name of [
     "202612210001_daily_food_hunt.sql",
     "20261221063048_food_hunt_standings.sql",
     "20261221065312_food_hunt_club_share.sql",
     "20261221092600_animal_pang_daily.sql",
     "20261221092638_animal_pang_private_policies.sql",
+    "20261221120800_animal_pang_members.sql",
   ])
     await db.exec(fs.readFileSync(path.join(migrations, name), "utf8"));
   await db.exec(
@@ -37,7 +38,12 @@ test("animal records, ranking, sharing, snack compatibility", async (t) => {
   const start = (i) => rpc("start", i, null, "구나", today);
   const finish = (i, s = stats) => rpc("finish", i, s, "구나", today);
   const share = (tries = 2, best = 32150) => rpc("share", null, { tries, best }, "구나", today);
-  assert.equal((await rpc("board", null, null, "B")).error, "account");
+  for (const who of ["B", "C"]) assert.equal((await rpc("board", null, null, who)).seed, seed);
+  for (const who of ["D", "unknown"]) {
+    for (const action of ["board", "start", "finish", "share"])
+      assert.equal((await rpc(action, id, stats, who, today)).error, "account");
+  }
+  assert.equal((await rpc("board", null, null, "C", null, "bad")).error, "account");
   assert.equal((await rpc("board", null, null, "구나", null, "bad")).error, "account");
   assert.equal((await rpc("start", id, null, "구나", "2001-01-01")).error, "day");
   assert.equal((await share()).error, "incomplete");
@@ -48,9 +54,15 @@ test("animal records, ranking, sharing, snack compatibility", async (t) => {
   await finish(id2, { ...stats, score: 15000 });
   const result = await start(id2);
   assert.deepEqual([result.mine.tries, result.mine.best, result.mine.place], [2, 32150, 1]);
-  await db.exec(`reset role;insert into animal_private.runs(play_day,nickname,run_id,finished_at,score,combo,gold,fevers,cleared)
-  select play_day,n,gen_random_uuid(),now(),s,5,12,2,144 from (select max(play_day) play_day from animal_private.runs) d,
-  (values ('B',32150),('C',75000)) v(n,s);set role anon;`);
+  await rpc("finish", id, stats, "B", today);
+  assert.equal((await rpc("start", id, null, "C", today)).mine.tries, 1);
+  const member = await rpc("finish", id, { ...stats, score: 75000 }, "C", today);
+  assert.deepEqual([member.mine.place, member.mine.best, member.people.length], [1, 75000, 3]);
+  assert.deepEqual(
+    member.history.map((run) => run.score),
+    [75000],
+  );
+  assert.equal((await rpc()).history.length, 2);
   assert.equal((await rpc()).mine.place, 2);
   assert.equal((await share(1)).error, "stale");
   assert.equal((await share()).status, "queued");
@@ -70,6 +82,10 @@ test("animal records, ranking, sharing, snack compatibility", async (t) => {
   assert.equal(next.place, 1);
   assert.notEqual(next.ticket, claim.ticket);
   assert.equal((await worker(next.ticket)).ack, true);
+  assert.equal((await rpc("share", null, { tries: 1, best: 75000 }, "C", today)).status, "queued");
+  const memberShare = await worker();
+  assert.deepEqual([memberShare.nickname, memberShare.best, memberShare.place], ["C", 75000, 2]);
+  assert.equal((await worker(memberShare.ticket)).ack, true);
   await db.exec(
     "reset role;insert into public.food_hunt_boards values((now() at time zone 'Asia/Seoul')::date,array[0,8,76]); set role anon",
   );
