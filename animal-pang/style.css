@@ -1026,6 +1026,16 @@
 #pang-day .lesson-content > p {
   margin-top: 4px;
 }
+#pang-day .music-credit {
+  font-size: clamp(12px, 3.4vw, 14px);
+  font-weight: 600;
+  color: #496273;
+  text-wrap: balance;
+}
+#pang-day .music-credit a {
+  color: inherit;
+  text-underline-offset: 2px;
+}
 #pang-day .example b {
   color: #ac380f;
 }

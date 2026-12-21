@@ -118,6 +118,8 @@ window.AnimalPang = (() => {
       },
       {
         title: "<em>점수</em> 더 받는 법",
+        credit:
+          '<small class="music-credit">피버 음악 · <a href="https://www.filippovicarelli.com/8bit-game-background-music" target="_blank" rel="noopener noreferrer">Magical Sun · Filippo Vicarelli</a><br><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> (모바일용 변환)</small>',
         examples: [
           example(
             "<b>황금칸 6개</b>를 터뜨리면 보너스!",
@@ -312,11 +314,6 @@ window.AnimalPang = (() => {
         case "reward":
           riff(t, [4, 5, 6], 0.072, 0.079);
           break;
-        case "fever":
-          hit(t, 0.14);
-          riff(t, [0, 2, 3, 4, 6, 8], 0.069, 0.105);
-          tone(t + 0.26, 196, 0.5, 0.102, "triangle");
-          break;
         case "stage":
           riff(t, [0, 2, 4, 6, 5, 8], 0.083, 0.111);
           bell(t + 0.415, 523.25, 0.11, 0, 0.7);
@@ -341,101 +338,12 @@ window.AnimalPang = (() => {
       disconnect: () => limiter.disconnect(),
     };
   }
-  // Eight original bars in A minor. Render once: the audio clock loops the samples,
-  // so cascades, slow frames and pauses between moves don't alter the rhythm.
-  let songPromise;
-  async function feverMusic(ctx) {
-    const rate = 24000,
-      tick = 2500; // sixteenth notes at 144 BPM
-    const song = ctx.createBuffer(2, tick * 128, rate);
-    const left = song.getChannelData(0),
-      right = song.getChannelData(1);
-    const tau = 2 * Math.PI,
-      { sin, exp } = Math;
-    const samples = new Map();
-    function sample(kind, note, length) {
-      const key = kind + "/" + note + "/" + length;
-      if (samples.has(key)) return samples.get(key);
-      const hz = 440 * 2 ** ((note - 69) / 12);
-      const out = new Float32Array(Math.ceil(length * tick));
-      let prev = 0;
-      for (let i = 0; i < out.length; i++) {
-        const t = i / rate,
-          phase = tau * t * hz;
-        const edge = Math.min(1, i / 72, (out.length - i) / 210);
-        let v;
-        if (kind === "kick") {
-          v = sin(tau * (55 * t + 3.2 * (1 - exp(-53 * t)))) * exp(-15 * t);
-        } else if (kind === "hat" || kind === "snare") {
-          const noise = Math.random() * 2 - 1;
-          v =
-            kind === "hat"
-              ? (noise - prev) * exp(-61 * t)
-              : (noise * 0.78 + sin(tau * 194 * t) * exp(-16 * t)) * exp(-18 * t);
-          prev = noise;
-        } else if (kind === "bass") {
-          v = (sin(phase) + 0.52 * sin(phase * 2) + 0.23 * sin(phase * 3)) * exp(-6 * t);
-        } else if (kind === "chord") {
-          v =
-            (sin(phase) + 0.55 * sin(phase * 2) + 0.36 * sin(phase * 3.012) + 0.21 * sin(phase * 4)) *
-            exp(-8 * t);
-        } else if (kind === "pluck") {
-          v = sin(phase + 1.2 * sin(phase * 2) * exp(-24 * t)) * exp(-11 * t);
-        } else {
-          v = (sin(phase) + 0.35 * sin(phase * 2.005) + 0.17 * sin(phase * 3)) * exp(-7 * t);
-        }
-        out[i] = v * edge;
-      }
-      samples.set(key, out);
-      return out;
-    }
-    function add(at, kind, pitch, length, volume, pan = 0) {
-      const data = sample(kind, pitch, length);
-      for (let i = 0; i < data.length; i++) {
-        const pos = (at * tick + i) % left.length;
-        left[pos] += data[i] * volume * (1 - pan);
-        right[pos] += data[i] * volume * (1 + pan);
-      }
-    }
-    const basses = [45, 41, 43, 40, 45, 38, 41, 40];
-    const runs = [
-      [69, 72, 76, 81],
-      [69, 72, 77, 81],
-      [67, 71, 74, 79],
-      [68, 71, 76, 80],
-      [69, 72, 76, 84],
-      [69, 74, 77, 81],
-      [69, 72, 77, 84],
-      [68, 71, 74, 80],
-    ];
-    for (let bar = 0; bar < 8; bar++) {
-      // Yield between bars so the first fever animation stays responsive.
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      const at = bar * 16,
-        bass = basses[bar],
-        notes = runs[bar];
-      for (const i of [0, 6, 8, bar % 2 ? 14 : 11]) add(at + i, "kick", 0, 2, 0.36);
-      for (const i of [4, 12]) add(at + i, "snare", 0, 1.7, 0.18);
-      for (let i = 0; i < 16; i += 2) add(at + i, "hat", 0, 1, i % 4 ? 0.1 : 0.046, i % 4 ? 0.23 : -0.23);
-      for (const i of [0, 3, 6, 8, 11, 14])
-        add(at + i, "bass", bass + (i === 3 || i === 11 ? 12 : 0), 1.77, 0.219);
-      for (const i of [2, 7, 10, 15]) {
-        add(at + i, "chord", notes[0] - 12, 1.75, 0.061, -0.35);
-        add(at + i, "chord", notes[1] - 12, 1.75, 0.054, 0.35);
-        add(at + i, "chord", notes[2] - 12, 1.75, 0.053);
-      }
-      const motif = bar % 2 ? [3, 2, 1, 2, 0, 1, 2, 1] : [0, 1, 2, 1, 3, 2, 0, 1];
-      motif.forEach((n, i) =>
-        add(at + 2 * i, "pluck", notes[n], 2.6, i % 2 ? 0.065 : 0.083, i % 2 ? 0.28 : -0.28),
-      );
-      if (bar >= 4) {
-        const response = bar % 2 ? [3, 2, 1, 0, 1] : [0, 2, 1, 2, 3];
-        response.forEach((n, i) => add(at + [0, 3, 6, 10, 12][i], "lead", notes[n], 3.5, 0.125));
-      }
-      if (bar % 4 === 3)
-        for (const i of [10, 13, 14, 15]) add(at + i, "snare", 0, 1, 0.08 + (i - 10) * 0.017);
-    }
-    return song;
+  // Magical Sun (short loop) by Filippo Vicarelli / PlayOnLoop, CC BY 4.0.
+  // Source and conversion credit are in the guide and the WAV metadata.
+  async function loadFeverMusic(ctx, url) {
+    const response = await fetch(url, { signal: AbortSignal.timeout?.(12000) });
+    if (!response.ok) throw new Error("Fever music unavailable");
+    return ctx.decodeAudioData(await response.arrayBuffer());
   }
   function startMusic(ctx, master, song) {
     const source = ctx.createBufferSource(),
@@ -445,12 +353,9 @@ window.AnimalPang = (() => {
     source.loop = true;
     source.connect(level).connect(master);
     level.gain.setValueAtTime(0, now);
-    level.gain.linearRampToValueAtTime(0.24, now + 0.24);
+    level.gain.linearRampToValueAtTime(0.17, now + 0.06);
     source.start();
     return {
-      tempo(left) {
-        source.playbackRate.setTargetAtTime(1 + (3 - left) * 0.065, ctx.currentTime, 0.095);
-      },
       stop(fade) {
         if (!fade) {
           level.disconnect();
@@ -466,7 +371,7 @@ window.AnimalPang = (() => {
       },
     };
   }
-  function gameSound(field, key, signal) {
+  function gameSound(field, key, signal, musicUrl) {
     const button = field.querySelector("#pd-sound");
     const ios =
       /iPhone|iPad|iPod/.test(navigator.userAgent) ||
@@ -520,7 +425,19 @@ window.AnimalPang = (() => {
         .setAttribute("d", enabled ? "M16 8Q20 12 16 16M19 5Q26 12 19 19" : "M17 10L22 15M17 15L22 10");
     }
     const active = () => enabled && !asleep && !document.hidden && !signal.aborted;
-    let feverLeft = 0,
+    let musicPromise,
+      retryMusicAt = 0;
+    // Warm the single local loop when sound first plays. A missing file must
+    // never interrupt effects or force the output to reconnect.
+    function music(ctx) {
+      if (performance.now() < retryMusicAt) return Promise.resolve(null);
+      return (musicPromise ??= loadFeverMusic(ctx, musicUrl).catch(() => {
+        musicPromise = null;
+        retryMusicAt = performance.now() + 6000;
+        return null;
+      }));
+    }
+    let feverActive = false,
       armedMusic = false,
       startingMusic = false,
       track;
@@ -529,7 +446,7 @@ window.AnimalPang = (() => {
       return (
         active() &&
         armedMusic &&
-        feverLeft > 0 &&
+        feverActive &&
         audio?.state === "running" &&
         mix &&
         !waking &&
@@ -545,23 +462,15 @@ window.AnimalPang = (() => {
     }
     function syncMusic() {
       if (!canPlayMusic()) return stopMusic(true);
-      if (track) {
-        track.tempo(feverLeft);
-        return;
-      }
-      if (startingMusic) return;
+      if (track || startingMusic) return;
       startingMusic = true;
-      (songPromise ??= feverMusic(audio))
+      music(audio)
         .then((song) => {
-          if (!canPlayMusic()) return;
+          if (!song || !canPlayMusic()) return;
           track = startMusic(audio, master, song);
-          track.tempo(feverLeft);
           watchClock(audio, true);
         })
-        .catch(() => {
-          songPromise = null;
-          stopMusic();
-        })
+        .catch(() => stopMusic())
         .finally(() => {
           startingMusic = false;
         });
@@ -650,13 +559,16 @@ window.AnimalPang = (() => {
         watchdog = waking = null;
       }
       try {
-        mix ??= createMix(ctx, master);
+        if (!mix) {
+          mix = createMix(ctx, master);
+          if (!feverActive) music(ctx);
+        }
         const cue = queued;
         // Allow a direct tap to wait for a slow device. Old cascade sounds expire sooner.
         const maxAge = cue?.name === "hint" || cue?.name === "on" ? 1200 : 400;
         if (cue && performance.now() - cue.at < maxAge) mix.play(cue.name, cue.options);
         queued = null;
-        if (feverLeft && !track) syncMusic();
+        if (feverActive && !track) syncMusic();
         if (button.classList.contains("waiting")) display();
         watchClock(ctx, retry, cue);
       } catch {
@@ -779,7 +691,7 @@ window.AnimalPang = (() => {
       const gameInput = e.target.closest(".board, .punch, .tip, .score-replay");
       if (gameInput && !armedMusic) {
         armedMusic = true;
-        if (feverLeft) syncMusic();
+        if (feverActive) syncMusic();
       }
       const firstTouch = ios && !audio && gameInput;
       if (audio?.state !== "running" && (firstTouch || audio || button.classList.contains("waiting")))
@@ -797,9 +709,9 @@ window.AnimalPang = (() => {
     display();
     return {
       play,
-      fever(left) {
-        if (feverLeft === left) return;
-        feverLeft = left;
+      fever(on) {
+        if (feverActive === on) return;
+        feverActive = on;
         syncMusic();
       },
       // Animation steps may finish after an app switch or mute. Never replay that turn.
@@ -1112,7 +1024,7 @@ window.AnimalPang = (() => {
       return true;
     }
     async function load() {
-      sound.fever(0);
+      sound.fever(false);
       const n = ++loadId;
       revision++;
       view++;
@@ -1501,7 +1413,12 @@ window.AnimalPang = (() => {
       if (!el.animate || reduced()) return;
       return el.animate(keys, { duration: time, easing: "ease-out", ...options });
     }
-    const sound = gameSound(field, "animal-pang-sound:" + api.nickname, lifetime.signal);
+    const sound = gameSound(
+      field,
+      "animal-pang-sound:" + api.nickname,
+      lifetime.signal,
+      api.assetUrl("animal-pang/magical-sun.wav"),
+    );
     const playCue = sound.play;
 
     const help = "밀어서 같은 동물 3마리!";
@@ -1601,7 +1518,7 @@ window.AnimalPang = (() => {
             315,
           );
       }
-      sound.fever(fever);
+      sound.fever(fever > 0);
       $(".gauge i").style.width = (heat / FILL) * 100 + "%";
       $(".gauge").setAttribute("aria-valuenow", heat);
     }
@@ -1919,7 +1836,7 @@ window.AnimalPang = (() => {
       if (!review) {
         recent.textContent =
           title + " +" + number(gain) + "점" + (detail.length ? " · " + detail.join(" · ") : "");
-        if (big || created) data.cue(fever ? "fever" : bonus ? "stage" : "reward");
+        if (!fever && (big || created)) data.cue(bonus ? "stage" : "reward");
         if (special) confetti(!!big);
         if (big)
           animate(
@@ -2372,13 +2289,13 @@ window.AnimalPang = (() => {
       page = 0;
     function showLesson(index) {
       page = index;
-      const { title, note, examples } = lessons[page];
+      const { title, note, examples, credit = "" } = lessons[page];
       $(".lesson-count").textContent = page + 1 + " / " + lessons.length;
       $(".lesson-steps").innerHTML = lessons
         .map((_, i) => (i <= page ? "<i class='lit'></i>" : "<i></i>"))
         .join("");
       content.dataset.page = page + 1;
-      content.innerHTML = `<h3>${title}</h3>${note ? "<p>" + note + "</p>" : ""}<div class="examples">${examples.join("")}</div>`;
+      content.innerHTML = `<h3>${title}</h3>${note ? "<p>" + note + "</p>" : ""}<div class="examples">${examples.join("")}</div>${credit}`;
       content.scrollTop = 0;
       back.hidden = page === 0;
       next.textContent = page === lessons.length - 1 ? "게임으로" : "다음";

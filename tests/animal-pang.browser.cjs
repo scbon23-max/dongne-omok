@@ -729,7 +729,7 @@ async function enterFever(t) {
   await page.waitForFunction(() => window.liveTracks().length === 1);
   return { ...phoneGame, move };
 }
-test("Fever stays visible, speeds up for each remaining move and fades after the last one", async (t) => {
+test("Fever plays the local Magical Sun loop at its original speed on all three moves", async (t) => {
   const { page, game, move, signal, errors } = await enterFever(t);
   const lit = game.locator(".flames .flame:not(.spent)");
   assert.equal(await lit.count(), 3);
@@ -737,20 +737,55 @@ test("Fever stays visible, speeds up for each remaining move and fades after the
   assert.ok(await game.locator(".multiplier").isVisible());
   await page.waitForTimeout(1300);
   await signal();
-  assert.equal(await page.evaluate(() => window.tracks[0].playbackRate.value), 1);
+  assert.ok(Math.abs((await page.evaluate(() => window.tracks[0].buffer.duration)) - 15.36) < 0.001);
+  const checkSpeed = async () => {
+    await page.waitForTimeout(180);
+    assert.deepEqual(
+      await page.evaluate(() => window.liveTracks().map((t) => [t.playbackRate.value, t.detune.value])),
+      [[1, 0]],
+    );
+  };
+  await checkSpeed();
   await move(5, 6);
   assert.equal(await lit.count(), 2);
-  await page.waitForFunction(() => window.tracks[0].playbackRate.value > 1.04);
+  await checkSpeed();
   await move(14, 15);
   assert.equal(await lit.count(), 1);
   assert.equal(await game.locator(".fever span").innerText(), "마지막 1번!");
-  await page.waitForFunction(() => window.tracks[0].playbackRate.value > 1.1);
+  await checkSpeed();
   await move(14, 21);
   await page.waitForFunction(() => window.liveTracks().length === 0);
   assert.equal(await page.evaluate(() => window.tracks.length), 1);
   assert.ok(await game.locator(".gauge").isVisible());
   assert.ok(await game.locator(".multiplier").isHidden());
   assert.ok(await game.locator(".fever-heading").isHidden());
+  assert.deepEqual(errors, []);
+});
+test("Fever works when the music file is unavailable and never substitutes a generated track", async (t) => {
+  const { page, game, tiles, errors } = await phone(t);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  let requests = 0;
+  await page.route("**/animal-pang/magical-sun.wav*", (route) => {
+    requests++;
+    return route.abort();
+  });
+  await page.evaluate(() => {
+    window.loops = 0;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.loop) window.loops++;
+      return start.apply(this, args);
+    };
+  });
+  await tiles.nth(22).tap();
+  await tiles.nth(23).tap();
+  await game.locator(".score-replay:enabled").waitFor();
+  await page.waitForTimeout(400);
+  assert.equal(requests, 1);
+  assert.equal(await page.evaluate(() => window.loops), 0);
+  assert.equal(await game.locator("#pd-score").innerText(), "18,300");
+  assert.ok(await game.locator(".fever-heading").isVisible());
+  assert.ok(await game.locator("#pd-sound").evaluate((el) => !el.classList.contains("waiting")));
   assert.deepEqual(errors, []);
 });
 test("Fever music respects dialogs, mute, iPhone app switches and restart", async (t) => {
