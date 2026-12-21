@@ -1,0 +1,812 @@
+#pang-day {
+  --ink: #0e2a3a;
+  --pap: #fff8ef;
+  --org: #f3612a;
+  --teal: #2fb89e;
+  --sea: #16384a;
+  --sun: #ffcd49;
+  --source: url("animals.webp");
+  width: 100%;
+  max-width: min(414px, max(304px, calc((100dvh - 52px) / 1.78)));
+  margin: auto;
+  container-type: inline-size;
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  color: var(--ink);
+  background: var(--pap);
+  border-radius: 22px;
+  box-shadow: inset 0 0 0 1px #0e2a3a25;
+  font:
+    750 14px/1.3 "Apple SD Gothic Neo",
+    "Malgun Gothic",
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.035em;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#pang-day * {
+  box-sizing: border-box;
+}
+#pang-day [hidden] {
+  display: none !important;
+}
+#pang-day button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  background: transparent;
+  touch-action: manipulation;
+}
+#pang-day button:active:not(.tile) {
+  transform: translateY(2px);
+}
+#pang-day button:disabled {
+  opacity: 0.5;
+}
+#pang-day svg,
+#pang-day img {
+  display: block;
+  pointer-events: none;
+}
+#pang-day .pet {
+  display: inline-block;
+  flex: none;
+  aspect-ratio: 1;
+  width: 100%;
+  background-image: var(--source);
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 2px 1px #06192852);
+  vertical-align: middle;
+  pointer-events: none;
+}
+#pang-day .p0 {
+  background-size: 303.56% auto;
+  background-position: 1% 5.4%;
+  clip-path: inset(0 0 3% 0);
+}
+#pang-day .p1 {
+  background-size: 301.18% auto;
+  background-position: 49.7% 0.6%;
+}
+#pang-day .p2 {
+  background-size: 301.18% auto;
+  background-position: 99.1% 4%;
+  clip-path: inset(0 0 4% 0);
+}
+#pang-day .p3 {
+  background-size: 280.9% auto;
+  background-position: 0% 100%;
+  clip-path: polygon(0 17%, 100% 17%, 100% 48%, 96.5% 66%, 96.5% 100%, 0 100%);
+}
+#pang-day .p4 {
+  background-size: 316% auto;
+  background-position: 49.9% 96%;
+  clip-path: polygon(9% 0, 100% 0, 100% 100%, 0 100%, 0 65%, 3.8% 40%);
+}
+#pang-day .p5 {
+  background-size: 303.56% auto;
+  background-position: 98.3% 100%;
+}
+#pang-day .mast {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 16.8cqw;
+  padding: 0 3.3%;
+  position: relative;
+  background: radial-gradient(ellipse at 50% 100%, #ffe1be, transparent 72%);
+}
+
+#pang-day h2 {
+  width: 36%;
+  position: absolute;
+  left: 32%;
+  transform: rotate(-3deg);
+  margin: 0;
+  isolation: isolate;
+}
+#pang-day h2 svg {
+  width: 100%;
+  overflow: visible;
+}
+#pang-day h2 .pet {
+  width: 32%;
+  position: absolute;
+  top: 14%;
+  z-index: -1;
+}
+#pang-day h2 .p0 {
+  left: -26%;
+  transform: rotate(-23deg);
+}
+#pang-day h2 .p1 {
+  right: -25%;
+  transform: rotate(24deg);
+}
+#pang-day .sound,
+#pang-day .guide {
+  width: 42px;
+  height: 44px;
+}
+#pang-day .sound svg,
+#pang-day .guide svg,
+#pang-day .tip svg {
+  width: 23px;
+  height: 23px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#pang-day .sound svg {
+  width: 33px;
+  height: 33px;
+  padding: 6px;
+  background: white;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  box-shadow: 1px 2px var(--ink);
+}
+#pang-day .dash {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr 1fr;
+  background: white;
+  border: 2px solid var(--ink);
+  border-radius: 4cqw;
+  box-shadow: 2px 3px var(--ink);
+  margin: 0 3.5% 2.7%;
+  text-align: center;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+#pang-day .dash > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 0.55cqw;
+  padding: 1.5cqw 0;
+}
+#pang-day .dash > div:first-child {
+  background: var(--org);
+  color: white;
+  border-right: 2px solid var(--ink);
+}
+#pang-day .dash > div:last-child {
+  background: #d9f8ed;
+  border-left: 2px solid var(--ink);
+}
+#pang-day .dash span {
+  font-size: clamp(11px, 3.1cqw, 13px);
+  line-height: 1.1;
+  letter-spacing: -0.04em;
+  font-weight: 850;
+}
+#pang-day .dash b {
+  font:
+    1000 6.7cqw/1 "Arial Black",
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.035em;
+}
+#pang-day #pd-score {
+  font-size: 7.2cqw;
+}
+#pang-day .arena {
+  position: relative;
+  isolation: isolate;
+  border-radius: 5cqw;
+  margin: 0 2.6%;
+  background: var(--ink);
+  color: white;
+  padding: 0 1.35% 1.35%;
+  transition: background 0.25s;
+}
+#pang-day .status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 1.7%;
+  height: 9.8cqw;
+  min-height: 32px;
+  font-size: clamp(11px, 3.25cqw, 14px);
+  font-weight: 800;
+  color: #fff8ef;
+}
+#pang-day .status .goal,
+#pang-day .fever {
+  display: flex;
+  align-items: center;
+  gap: 1.4cqw;
+  white-space: nowrap;
+}
+#pang-day .goal b {
+  color: #ffda69;
+  font-variant-numeric: tabular-nums;
+}
+#pang-day .coin {
+  display: inline-grid;
+  vertical-align: middle;
+  place-items: center;
+  background: linear-gradient(135deg, #fff6a2, #ffae20);
+  border: 1px solid #ffef9b;
+  color: #974600;
+  box-shadow: 0 1px #ba7100;
+  border-radius: 25%;
+  width: 4.6cqw;
+  height: 4.6cqw;
+  line-height: 1;
+  font-size: 3.3cqw;
+}
+#pang-day .gauge {
+  position: relative;
+  overflow: hidden;
+  height: 2.2cqw;
+  min-height: 7px;
+  width: 22cqw;
+  border-radius: 10px;
+  background: #496273;
+}
+#pang-day .gauge i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #38c6b0;
+  transition: width 0.3s;
+}
+#pang-day .fever {
+  color: #8decd2;
+}
+#pang-day .arena.hot {
+  background: #922f10;
+  box-shadow:
+    0 0 0 3px #ff9556,
+    0 2px 14px #ef794baa;
+}
+#pang-day .hot .fever {
+  color: #ffefac;
+}
+#pang-day .hot .gauge {
+  width: 12cqw;
+  background: #5d2419;
+}
+#pang-day .hot .gauge i {
+  background: #ffcf4a;
+}
+#pang-day .court {
+  position: relative;
+  background: var(--sea);
+  overflow: hidden;
+  border-radius: 3.8cqw;
+  padding: 0.5%;
+}
+#pang-day .board {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: repeat(9, minmax(0, 1fr));
+  aspect-ratio: 7/9;
+  position: relative;
+  touch-action: none;
+}
+#pang-day .tile {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  touch-action: none;
+  isolation: isolate;
+  overflow: visible;
+  border-radius: 21%;
+}
+#pang-day .tile:nth-child(odd) {
+  background: #1e4358;
+}
+#pang-day .tile:focus-visible {
+  z-index: 5;
+}
+#pang-day .tile.gold {
+  background: linear-gradient(145deg, #fff3ac, #fdb62e 60%, #f89b21);
+  box-shadow:
+    inset 0 0 0 2px #ffdf62,
+    inset 0 0 0 3px #fffbce;
+}
+#pang-day .gold:before {
+  content: "✦";
+  position: absolute;
+  color: #fff;
+  top: -9%;
+  left: -5%;
+  font-size: 4.7cqw;
+  text-shadow: 0 1px 3px #bf5400;
+  z-index: 2;
+  pointer-events: none;
+}
+#pang-day .ball {
+  position: absolute;
+  inset: 4.8%;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+#pang-day .gold .ball {
+  inset: 9%;
+}
+#pang-day .tile[aria-pressed="true"],
+#pang-day .tile.suggest {
+  z-index: 3;
+  box-shadow:
+    inset 0 0 0 3px white,
+    0 0 0 2px #34dbba,
+    0 0 14px #40ffd67a;
+}
+#pang-day .tile[aria-pressed="true"] .ball {
+  transform: scale(1.18) rotate(-9deg);
+}
+#pang-day .badge {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  right: -7%;
+  bottom: -5%;
+  border-radius: 50%;
+  background: white;
+  color: #0e2a3a;
+  border: 1.5px solid var(--ink);
+  box-shadow: 0 0 0 1px #fff;
+  width: 47%;
+  aspect-ratio: 1;
+  font: 1000 3.75cqw/1 system-ui;
+}
+#pang-day .power .ball:before {
+  content: "";
+  position: absolute;
+  inset: -2%;
+  box-shadow: 0 0 7px 2px #76fff1;
+  background: #60efdc;
+  border-radius: 50%;
+  z-index: -1;
+}
+#pang-day .rain .ball:before,
+#pang-day .rain .badge {
+  background: conic-gradient(#ff6d93, #ffdc7a, #8affcd, #6cc8ff, #c88aff, #ff6d93);
+}
+#pang-day .bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1%;
+  padding: 1.5% 2.8% 2%;
+}
+#pang-day .msg {
+  font-size: clamp(11px, 3.3cqw, 14px);
+  letter-spacing: -0.055em;
+  word-break: keep-all;
+  text-align: center;
+  line-height: 1.35;
+}
+#pang-day .punch {
+  font-size: clamp(11px, 3.2cqw, 14px);
+  font-weight: 900;
+  flex: none;
+  gap: 3px;
+  min-height: 42px;
+}
+#pang-day .punch span {
+  display: flex;
+  align-items: center;
+  padding: 7px 8px;
+  gap: 4px;
+  background: #fde3d3;
+  box-shadow: 1px 2px var(--ink);
+  border: 1.6px solid var(--ink);
+  border-radius: 11px;
+}
+#pang-day .punch svg {
+  width: 16px;
+  fill: var(--org);
+}
+#pang-day .punch[aria-pressed="true"] span {
+  background: var(--org);
+  color: #fff;
+}
+#pang-day .punch[aria-pressed="true"] svg {
+  fill: white;
+}
+#pang-day .tip,
+#pang-day .guide {
+  flex: none;
+  width: 10cqw;
+  height: 44px;
+}
+#pang-day .tip svg {
+  width: 25px;
+  height: 25px;
+}
+#pang-day .punching .tile:hover {
+  background: #f3612a;
+}
+#pang-day .fx {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
+}
+#pang-day .spark {
+  position: absolute;
+  line-height: 1;
+  color: #ffe66b;
+  font-size: 5cqw;
+}
+#pang-day .flash {
+  position: absolute;
+  display: block;
+  background: #ffdc60;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  box-shadow: 0 3px var(--ink);
+  border-radius: 16px;
+  white-space: nowrap;
+  padding: 3px 10px;
+  font-size: 5cqw;
+  font-weight: 1000;
+  left: 50%;
+}
+#pang-day .splash {
+  position: absolute;
+  z-index: 7;
+  left: 50%;
+  top: 50%;
+  width: 69%;
+  text-align: center;
+  transform: translate(-50%, -50%);
+  font-size: 6cqw;
+  font-weight: 1000;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 12px #00121e9e);
+}
+#pang-day .splash .pet {
+  width: 48%;
+  display: block;
+  margin: 0 auto -5%;
+}
+#pang-day .splash b {
+  display: inline-block;
+  padding: 3% 8%;
+  transform: rotate(-4deg);
+  color: #fff;
+  background: #e74811;
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 0 3px var(--ink);
+}
+#pang-day .cover,
+#pang-day .manual {
+  position: absolute;
+  z-index: 8;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #061932b8;
+  border-radius: inherit;
+  backdrop-filter: blur(3px);
+}
+#pang-day .finish,
+#pang-day .helpbox {
+  width: 86%;
+  position: relative;
+  text-align: center;
+  background: var(--pap);
+  color: var(--ink);
+  padding: 5%;
+  border: 2px solid var(--ink);
+  box-shadow: 3px 5px var(--ink);
+  border-radius: 21px;
+}
+#pang-day .finish h3,
+#pang-day .helpbox h3 {
+  font-size: 5cqw;
+  font-weight: 950;
+  margin: 1% 0 2%;
+}
+#pang-day .finish strong {
+  display: block;
+  font-size: 9cqw;
+  letter-spacing: -0.04em;
+  font-weight: 1000;
+  color: #cb4313;
+}
+#pang-day .finish p {
+  font-size: 3.5cqw;
+  margin: 2% 0 5%;
+  line-height: 1.5;
+}
+#pang-day .again,
+#pang-day .got {
+  display: flex;
+  width: 94%;
+  background: var(--org);
+  color: white;
+  border: 2px solid var(--ink);
+  box-shadow: 2px 3px var(--ink);
+  padding: 3.3% 2%;
+  border-radius: 13px;
+  font-size: 4.5cqw;
+  font-weight: 900;
+  margin: auto;
+}
+
+#pang-day .result-art {
+  display: flex;
+  justify-content: center;
+  align-items: end;
+}
+#pang-day .result-art .pet {
+  width: 21%;
+  transform: rotate(-13deg);
+}
+#pang-day .result-art .pet:nth-child(2) {
+  width: 29%;
+  transform: rotate(5deg);
+}
+#pang-day .result-art .pet:last-child {
+  transform: rotate(14deg);
+}
+#pang-day .helpbox {
+  width: 92%;
+  padding: 4% 4.6%;
+}
+#pang-day .helpbox ul {
+  list-style: none;
+  text-align: left;
+  padding: 0;
+  margin: 2% 0 5%;
+  font-size: clamp(11px, 3.45cqw, 14px);
+  letter-spacing: -0.05em;
+}
+#pang-day .helpbox li {
+  display: grid;
+  grid-template-columns: 24% 1fr;
+  align-items: center;
+  gap: 3%;
+  padding: 2.2% 0;
+  border-bottom: 1px dashed #d8c9bb;
+  word-break: keep-all;
+}
+#pang-day .helpbox li:last-child {
+  border: none;
+}
+#pang-day .helpbox li b {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 3.65cqw;
+  color: #bf3b0d;
+}
+#pang-day .helpbox li .pet {
+  width: 32%;
+}
+#pang-day .helpbox li .quad {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 74%;
+  margin: auto;
+}
+#pang-day .helpbox .quad .pet {
+  width: 100%;
+  filter: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  #pang-day * {
+    transition: none !important;
+  }
+}
+
+:host {
+  color: #0e2a3a;
+  font:
+    700 14px "Apple SD Gothic Neo",
+    "Malgun Gothic",
+    system-ui,
+    sans-serif;
+  display: block;
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+button {
+  cursor: pointer;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  min-height: 36px;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+#pang-day {
+  margin: auto;
+  box-shadow: none;
+}
+#pang-day .tile {
+  min-height: 0;
+}
+#pang-day .return {
+  font-size: clamp(12px, 3.6cqw, 15px);
+  font-weight: 900;
+}
+#pang-day .recordbar {
+  margin: 0 4% 1.4%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: clamp(11px, 3.45cqw, 14px);
+  color: #324e5a;
+  min-height: 32px;
+  gap: 2%;
+}
+#pang-day .ranks {
+  color: #a33512;
+  flex-shrink: 0;
+  min-height: 34px;
+  font-weight: 900;
+}
+#pang-day .standings {
+  margin: 3% auto;
+  background: #ffebd8;
+  border-radius: 12px;
+  font-size: 3.5cqw;
+  padding: 3%;
+  line-height: 1.6;
+}
+#pang-day .actions {
+  display: flex;
+  justify-content: center;
+  gap: 2%;
+  margin: 4% auto;
+  width: 94%;
+}
+#pang-day .actions button,
+.ranking .share,
+.loading button {
+  min-height: 42px;
+  background: white;
+  border: 1.5px solid #0e2a3a;
+  box-shadow: 1px 2px #0e2a3a;
+  border-radius: 10px;
+  font-weight: 850;
+  flex: 1;
+  font-size: clamp(12px, 3.5cqw, 15px);
+}
+#pang-day .actions .share,
+.ranking .share {
+  background: #ffe247;
+}
+#pang-day .again {
+  margin-top: 2%;
+}
+#pang-day .finish p {
+  margin: 2% 0;
+}
+#pang-day .bottom {
+  gap: 0;
+  padding: 1% 2% 2%;
+}
+#pang-day .bottom .msg {
+  flex: 1;
+}
+#pang-day .punch span {
+  padding: 6px;
+}
+.ranking {
+  padding: 18px;
+  border: 2px solid #0e2a3a;
+  border-radius: 19px;
+  background: #fff8ef;
+  box-shadow: 3px 4px #0e2a3a;
+  width: min(94%, 374px);
+  color: #0e2a3a;
+  max-height: 86dvh;
+  overscroll-behavior: contain;
+}
+.ranking::backdrop {
+  background: #061d2cc4;
+}
+.rank-head,
+.days,
+.score-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.rank-head b {
+  font-size: 21px;
+  font-weight: 900;
+}
+.ranking h3 {
+  font-size: 15px;
+  margin: 18px 0 8px;
+}
+.ranking small {
+  font-size: 11px;
+  color: #4c6370;
+}
+.days {
+  margin-top: 6px;
+  background: white;
+  border-radius: 10px;
+}
+.days button,
+.close {
+  font: 900 21px system-ui;
+  min-width: 38px;
+}
+.days input {
+  font: 700 16px system-ui;
+  border: none;
+  background: white;
+  color: #0e2a3a;
+  min-width: 0;
+  color-scheme: light;
+}
+.rank-status {
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 12px 0 6px;
+  color: #98360e;
+}
+.score-row {
+  font-size: 13px;
+  padding: 10px 6px;
+  border-bottom: 1px solid #e1d4c7;
+  font-variant-numeric: tabular-nums;
+}
+.score-row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.score-row span:last-child {
+  white-space: nowrap;
+}
+.score-row.self {
+  background: #ffebd8;
+  border-radius: 9px;
+  color: #9f3810;
+}
+.ranking .share {
+  width: 100%;
+  margin-top: 16px;
+  font-size: 15px;
+}
+.loading {
+  text-align: center;
+  padding: 50px 16px;
+}
+.loading button {
+  margin: 15px 6px;
+  padding: 5px 16px;
+}
+.loading span {
+  display: block;
+}
+.loading:not([hidden]) ~ * {
+  display: none;
+}

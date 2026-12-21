@@ -1,0 +1,299 @@
+// All entropy comes from the server's KST date. No nickname, clock or run identifier.
+(function (scope) {
+  "use strict";
+  function create(seed) {
+    if (!Number.isInteger(seed) || seed < 20000101 || seed > 99991231) throw Error("seed");
+    const rewards = [3000, 5000, 8000];
+    const W = 7,
+      H = 9,
+      N = W * H,
+      K = 6,
+      FILL = 30,
+      ids = Array.from({ length: N }, (_, i) => i),
+      x = (i) => i % W,
+      y = (i) => Math.floor(i / W),
+      type = (n) => n % K,
+      skill = (n) => Math.floor(n / K),
+      num = (n) => n.toLocaleString("ko-KR");
+
+    let game;
+    function random(limit = K) {
+      game.seed = (Math.imul(1664525, game.seed) + 1013904223) >>> 0;
+      return Math.floor((game.seed * limit) / 4294967296);
+    }
+    function lines(b) {
+      const groups = [];
+      for (const d of [1, W]) {
+        const len = d === 1 ? W : H;
+        for (let j = 0; j < N / len; j++) {
+          const start = d === 1 ? j * W : j;
+          for (let p = 0, q; p < len; p = q) {
+            const a = start + p * d;
+            for (q = p + 1; q < len && type(b[start + q * d]) === type(b[a]); q++) {}
+            if (q - p < 3) continue;
+            const cells = Array.from({ length: q - p }, (_, k) => a + k * d);
+            const g = { cells: new Set(cells), long: q - p, dir: d };
+            for (let m = groups.length - 1; m >= 0; m--)
+              if (cells.some((i) => groups[m].cells.has(i))) {
+                const old = groups.splice(m, 1)[0];
+                old.cells.forEach((i) => g.cells.add(i));
+                g.dir = 0;
+                g.long = Math.max(g.long, old.long);
+              }
+            groups.push(g);
+          }
+        }
+      }
+      for (let a = 0; a < N - W; a++) {
+        if (x(a) === W - 1) continue;
+        const t = type(b[a]);
+        if (type(b[a + 1]) === t && type(b[a + W]) === t && type(b[a + W + 1]) === t)
+          groups.push({ cells: new Set([a, a + 1, a + W, a + W + 1]), square: true });
+      }
+      return groups;
+    }
+    const adjacent = (a, b) =>
+      a >= 0 && b >= 0 && a < N && b < N && Math.abs(x(a) - x(b)) + Math.abs(y(a) - y(b)) === 1;
+    const exchange = (b, a, c) => {
+      const copy = b.slice();
+      [copy[a], copy[c]] = [copy[c], copy[a]];
+      return copy;
+    };
+    const pair = (b, a, c) => skill(b[a]) === 4 || skill(b[c]) === 4 || !!(skill(b[a]) && skill(b[c]));
+    function hint(b) {
+      let best = null,
+        max = 0;
+      for (const i of ids)
+        for (const j of [i + 1, i + W]) {
+          if (!adjacent(i, j)) continue;
+          const val = pair(b, i, j)
+            ? 10
+            : type(b[i]) === type(b[j])
+              ? 0
+              : lines(exchange(b, i, j)).reduce(
+                  (n, g) =>
+                    n +
+                    g.cells.size +
+                    (g.square ? 2 : 0) +
+                    game.gold.filter((t) => g.cells.has(t)).length * 2,
+                  0,
+                );
+          if (val && game.left < 20) return [i, j];
+          if (val > max) {
+            max = val;
+            best = [i, j];
+          }
+        }
+      return best;
+    }
+    function build(stock = []) {
+      let b;
+      do {
+        b = [];
+        for (let i = 0; i < N; i++) {
+          let t;
+          do {
+            t = random();
+          } while (
+            (x(i) > 1 && t === b[i - 1] && t === b[i - 2]) ||
+            (y(i) > 1 && t === b[i - W] && t === b[i - 2 * W]) ||
+            (x(i) > 0 && y(i) > 0 && t === b[i - 1] && t === b[i - W] && t === b[i - W - 1])
+          );
+          b.push(t);
+        }
+        stock.forEach((s, k) => {
+          const at = (k * 23 + 31) % N;
+          b[at] += s * K;
+        });
+      } while (!hint(b));
+      return b;
+    }
+    function fresh() {
+      const today = seed;
+      game = {
+        v: "pets1",
+        day: today,
+        seed: today,
+        left: 20,
+        score: 0,
+        combo: 0,
+        gold: [],
+        stage: 0,
+        heat: 0,
+        fever: 0,
+        used: false,
+        cleared: 0,
+        bursts: 0,
+      };
+      for (let row = 0; row < 3; row++)
+        for (let col = 0; col < 2; col++) {
+          game.gold.push((row * 3 + random(2) + Number(row === 0)) * W + 1 + col * 3 + random(2));
+        }
+      game.b = build();
+    }
+    function wave(b, groups, order, forced, n, stamp, hot) {
+      const hit = new Set(),
+        born = new Map(),
+        preferred = new Map(),
+        shots = [];
+      let squares = 0;
+      for (const { cells, long, dir, square } of groups) {
+        cells.forEach((i) => hit.add(i));
+        if (square) {
+          squares++;
+          continue;
+        }
+        if (cells.size < 4) continue;
+        const all = [...cells],
+          center = all.find(
+            (i) =>
+              [i - W, i + W].some((j) => cells.has(j)) &&
+              [i - 1, i + 1].some((j) => adjacent(i, j) && cells.has(j)),
+          );
+        const at = [...order, center, all[Math.floor(all.length / 2)], ...all].find(
+          (i) => cells.has(i) && !skill(b[i]),
+        );
+        if (at != null) born.set(at, type(b[at]) + K * (long >= 5 ? 4 : dir === 0 ? 3 : dir === 1 ? 1 : 2));
+      }
+      const area = (i, r) =>
+        ids.forEach((j) => {
+          if (Math.max(Math.abs(x(i) - x(j)), Math.abs(y(i) - y(j))) <= r) hit.add(j);
+        });
+      if (stamp >= 0)
+        area(Math.min(H - 2, Math.max(1, y(stamp))) * W + Math.min(W - 2, Math.max(1, x(stamp))), 1);
+      if (forced) {
+        const [l, r] = order;
+        hit.add(l);
+        hit.add(r);
+        if (skill(b[l]) === 4 && skill(b[r]) === 4) ids.forEach((j) => hit.add(j));
+        else if (skill(b[l]) === 4 || skill(b[r]) === 4) {
+          preferred.set(l, type(b[r]));
+          preferred.set(r, type(b[l]));
+        } else area(l, 2);
+      }
+      for (let z = 0; z < 2 * squares && hit.size < N; z++) {
+        const rest = game.gold.filter((i) => !hit.has(i));
+        const opts = rest.length ? rest : ids.filter((i) => !hit.has(i));
+        const target = opts[random(opts.length)];
+        shots.push(target);
+        hit.add(target);
+      }
+      for (const i of hit) {
+        const k = skill(b[i]);
+        if (k === 1 || k === 2)
+          ids.forEach((j) => {
+            if (k === 1 ? y(j) === y(i) : x(j) === x(i)) hit.add(j);
+          });
+        if (k === 3) area(i, 1);
+        if (k === 4)
+          ids.forEach((j) => {
+            if (type(b[j]) === (preferred.get(i) ?? type(b[i]))) hit.add(j);
+          });
+      }
+      const next = [],
+        drop = [];
+      for (let col = 0; col < W; col++) {
+        let w = col + (H - 1) * W;
+        for (let src = w; src >= 0; src -= W) {
+          if (hit.has(src) && !born.has(src)) continue;
+          next[w] = born.get(src) ?? b[src];
+          drop[w] = (w - src) / W;
+          w -= W;
+        }
+        const count = 1 + y(w);
+        for (; w >= 0; w -= W) {
+          next[w] = random();
+          drop[w] = count;
+        }
+      }
+      const coins = game.gold.filter((i) => hit.has(i));
+      game.gold = game.gold.filter((i) => !hit.has(i));
+      const finish = coins.length > 0 && !game.gold.length;
+      const gain =
+        (hit.size * 100 + born.size * 150) * n * (hot ? 2 : 1) + (finish ? rewards[game.stage] : 0);
+      game.cleared += hit.size;
+      if (!hot) game.heat = Math.min(FILL, game.heat + hit.size);
+      return {
+        hit: [...hit],
+        next,
+        drop,
+        gain,
+        special: [...born.values()].map(skill),
+        n,
+        shots,
+        coins,
+        gold: game.gold.slice(),
+        heat: game.heat,
+        finish,
+        hot,
+      };
+    }
+    function play(i, j, stamp = false) {
+      if (!game.left || (stamp ? game.used || !ids.includes(i) : !adjacent(i, j))) return null;
+      let b = stamp ? game.b : exchange(game.b, i, j),
+        groups = lines(b),
+        forced = !stamp && pair(b, i, j),
+        steps = [];
+      if (!groups.length && !forced && !stamp) return null;
+      if (stamp) game.used = true;
+      else game.left--;
+      const hot = game.fever > 0;
+      do {
+        const step = wave(
+          b,
+          groups,
+          steps.length ? [] : [j, i],
+          forced,
+          steps.length + 1,
+          stamp && !steps.length ? i : -1,
+          hot,
+        );
+        game.score += step.gain;
+        b = step.next;
+        steps.push(step);
+        forced = false;
+        groups = lines(b);
+      } while (groups.length);
+      const won = !game.gold.length && game.stage < 3 ? rewards[game.stage++] : 0;
+      if (won && game.stage < 3 && game.left) {
+        const pattern = game.stage === 1 ? [2, 12, 21, 34, 50, 60] : [0, 6, 24, 38, 56, 62];
+        game.gold = pattern.map((cell) => (game.day % 2 ? cell : W * y(cell) + W - 1 - x(cell)));
+      }
+      const shuffled = game.left > 0 && !hint(b);
+      game.b = shuffled ? build(b.map(skill).filter(Boolean)) : b;
+      game.combo = Math.max(game.combo, steps.length);
+      if (hot && !stamp) game.fever--;
+      const start = !hot && game.heat >= FILL && game.left > 0;
+      if (start) {
+        game.fever = Math.min(3, game.left);
+        game.heat = 0;
+        game.bursts++;
+      }
+
+      return { steps, shuffled, start, won };
+    }
+
+    fresh();
+    return {
+      get game() {
+        return game;
+      },
+      play,
+      hint: () => hint(game.b),
+      lines,
+      adjacent,
+      exchange,
+      skill,
+      type,
+      x,
+      y,
+      ids,
+      W,
+      H,
+      K,
+      FILL,
+    };
+  }
+  if (typeof module !== "undefined" && module.exports) module.exports = { create };
+  else scope.AnimalPangCore = { create };
+})(globalThis);

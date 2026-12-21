@@ -1,0 +1,188 @@
+const { chromium } = require("playwright-core");
+const test = require("node:test"),
+  assert = require("node:assert/strict");
+const fs = require("node:fs"),
+  path = require("node:path");
+const { create } = require("../animal-pang/core.js");
+const base = path.join(__dirname, "..");
+const index = fs
+  .readFileSync(path.join(base, "index.html"), "utf8")
+  .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
+  .replace(/<link\b[^>]*>/gi, "");
+const seed = 20261221;
+test("Daily board and identical input replay with a single free punch", () => {
+  const main = create(seed),
+    replay = create(seed);
+  assert.notDeepEqual(main.game.b, create(seed + 1).game.b);
+  for (let turn = 0; turn < 20; turn++) {
+    if (turn === 5) {
+      main.play(0, 0, true);
+      replay.play(0, 0, true);
+      assert.equal(main.play(0, 0, true), null);
+    }
+    assert.deepEqual(main.game, replay.game);
+    const move = main.hint();
+    main.play(...move);
+    replay.play(...move);
+  }
+  assert.equal(main.game.left, 0);
+  assert.deepEqual(main.game, replay.game);
+});
+test("Menu visibility, account sessions, ranked results and one-click sharing", async (t) => {
+  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  t.after(() => browser.close());
+  for (const [nickname, admin, owner] of [
+    ["일반", false, false],
+    ["다른운영자", true, false],
+    ["구나", false, false],
+    ["구나", true, true],
+  ]) {
+    const page = await browser.newPage({
+      viewport: { width: 360, height: 740 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    });
+    const errors = [],
+      calls = [],
+      runs = new Map();
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.setDefaultTimeout(4600);
+    let sent = false;
+    await page.route("**/*", async (route) => {
+      const request = route.request(),
+        url = new URL(request.url());
+      if (url.origin !== "https://offline.test") return route.abort();
+      if (url.pathname === "/") return route.fulfill({ contentType: "text/html", body: index });
+      if (url.pathname === "/rest/v1/rpc/animal_pang") {
+        const body = request.postDataJSON();
+        calls.push(body);
+        const { p_action: act, p_run: run, p_day: d, p_stats: stats } = body;
+        if (act === "start" && !runs.has(run)) runs.set(run, null);
+        if (act === "finish") runs.set(run, stats.score);
+        if (act === "share") sent = true;
+        const day = d || "2026-12-21",
+          best = Math.max(0, ...runs.values()),
+          mine =
+            day === "2026-12-21" && runs.size
+              ? { nickname, tries: runs.size, best: best || null, place: best ? 1 : null }
+              : null;
+        return route.fulfill({
+          json: {
+            day,
+            today: "2026-12-21",
+            first: "2026-12-20",
+            mine,
+            seed,
+            people: mine ? [mine] : [],
+            history: [],
+            status: sent ? "queued" : best ? "ready" : "unavailable",
+          },
+        });
+      }
+      if (/^\/(animal-pang\/|assets\/|styles.css)/.test(url.pathname))
+        return route.fulfill({ path: path.join(base, url.pathname.slice(1)) });
+      return route.abort();
+    });
+    await page.goto("https://offline.test/");
+    await page.addStyleTag({ path: path.join(base, "styles.css") });
+    await page.evaluate(
+      ({ nickname, admin }) => {
+        localStorage.setItem("omok_auth", JSON.stringify({ nick: nickname, h: "fixture" }));
+        window.OMOK_CONFIG = { SUPABASE_URL: "https://offline.test", SUPABASE_ANON_KEY: "fake" };
+        window.Db = {
+          loginHash: async () => ({ ok: true, account: { is_admin: admin } }),
+          ensureAdmin: async () => {},
+        };
+        window.SB = {};
+      },
+      { nickname, admin },
+    );
+    for (const file of [
+      "renju.js",
+      "game-catalog.js",
+      "food-hunt/core.js",
+      "food-hunt/game.js",
+      "animal-pang/core.js",
+      "animal-pang/game.js",
+      "game.js",
+    ])
+      await page.addScriptTag({ path: path.join(base, file) });
+    const menu = async () => page.evaluate(() => document.querySelector("#create-room-btn").click());
+    await menu();
+    assert.equal(await page.locator("#create-game [data-game=animal]").count(), Number(owner));
+    assert.equal(await page.locator("#create-game [data-game=food]").count(), 1);
+    if (!owner) {
+      assert.equal(calls.length, 0);
+      await page.close();
+      continue;
+    }
+    const field = page.locator("#animalgame"),
+      tiles = field.locator(".tile");
+    const launch = async () => {
+      await page.evaluate(() => {
+        document.querySelector("#create-game [data-game=animal]").click();
+        document.querySelector("#create-confirm").click();
+      });
+      await tiles.first().waitFor({ state: "visible" });
+    };
+    await launch();
+    assert.equal(await tiles.count(), 63);
+    const engine = create(seed);
+    const initial = JSON.stringify(engine.game.b);
+    async function step() {
+      const [a, b] = engine.hint();
+      engine.play(a, b);
+      await tiles.nth(a).tap();
+      await tiles.nth(b).tap();
+      await page.waitForFunction(
+        (left) =>
+          document.querySelector("#animalgame").shadowRoot?.querySelector("#pd-left")?.textContent ===
+          String(left),
+        engine.game.left,
+      );
+      await page.waitForTimeout(65);
+    }
+    await step();
+    await field.locator(".return").tap();
+    await menu();
+    await launch();
+    assert.equal(await field.locator("#pd-left").textContent(), "19");
+    for (let i = 1; i < 20; i++) await step();
+    await field.locator(".actions .share:enabled").waitFor();
+    assert.equal(runs.size, 1);
+    assert.equal([...runs.values()][0], engine.game.score);
+    await field.locator(".history").tap();
+    await field.locator(".prev:enabled").tap();
+    await page.waitForFunction(
+      () =>
+        document.querySelector("#animalgame").shadowRoot.querySelector(".days input").value === "2026-12-20",
+    );
+    await field.locator(".close").tap();
+    await field.locator(".actions .share").tap();
+    await page.waitForFunction(
+      () =>
+        document.querySelector("#animalgame").shadowRoot.querySelector(".actions .share").textContent ===
+        "공유 대기",
+    );
+    assert.equal(calls.filter((b) => b.p_action === "share").length, 1);
+    assert.deepEqual(calls.find((b) => b.p_action === "share").p_stats, {
+      tries: 1,
+      best: engine.game.score,
+    });
+    await field.locator(".again").tap();
+    assert.equal(
+      JSON.stringify(await tiles.evaluateAll((ns) => ns.map((n) => Number(n.dataset.ball)))),
+      initial,
+    );
+    await field.locator(".punch").tap();
+    await tiles.nth(20).tap();
+    await page.waitForTimeout(300);
+    assert.equal(runs.size, 2);
+    assert.equal(
+      calls.every((b) => b.p_nick === nickname && b.p_hash === "fixture"),
+      true,
+    );
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+});

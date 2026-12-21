@@ -8671,6 +8671,8 @@ header.dongne-site-header a.dongne-logo-link img.dongne-logo{display:block;flex:
 #create-modal .create-game-icon.mystery-icon { display:grid;place-items:center;color:#fff;font:900 25px DongnePoster,system-ui;background:#f3612a;border:1.5px solid #0e2a3a;box-shadow:2px 2px 0 #0e2a3a; }
 #create-modal #create-solo-note { color: #465b66; font-size: 14px; text-align: center; word-break: keep-all; margin: 0 0 16px; }
 #foodgame { height: 100dvh; min-height: 0; overflow-y: auto; background: #fff8ef; }
+#animalgame { height: 100dvh; min-height: 0; overflow-y: auto; background: #fff8ef; }
+#create-modal .animal-icon { background: url("animal-pang/animals.webp") 1% 4% / 304% auto no-repeat; }
 
 .food-guide{color:#0e2a3a;text-align:center;font-size:clamp(13px,3.6vw,15px);line-height:1.55;word-break:keep-all;text-wrap:balance}
 .food-guide p{margin:10px 0 0;line-height:inherit}

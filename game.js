@@ -96,6 +96,8 @@
   }
   function activeController() { return gameController(curRoomGame || curGame); }
   function canSeeGame(id) {
+    var def = window.GameCatalog && GameCatalog.get(id);
+    if (def && def.ownerOnly && !isGunaAdmin()) return false;
     if (id === "alk_terr" && !ENABLE_ALK_TERRITORY) return false;
     if (id === "relay" && !ENABLE_RELAY) return false;
     return !!(window.GameCatalog ? GameCatalog.get(id) : id);
@@ -659,9 +661,9 @@
       // Start the write in the click handler itself, before the first await. Use the
       // same endpoint and headers for the preview, so CORS is already negotiated.
       // Only an explicit send outlives the page. Never replay a send on unload.
-      if (name === "food_hunt_share" && config && config.SUPABASE_URL && config.SUPABASE_ANON_KEY && window.fetch) {
-        var sending = body.p_send === true;
-        var response = await window.fetch(new URL("/rest/v1/rpc/food_hunt_share", config.SUPABASE_URL), {
+      if ((name === "food_hunt_share" || name === "animal_pang") && config && config.SUPABASE_URL && config.SUPABASE_ANON_KEY && window.fetch) {
+        var sending = body.p_send === true || (name === "animal_pang" && body.p_action !== "board");
+        var response = await window.fetch(new URL("/rest/v1/rpc/" + name, config.SUPABASE_URL), {
           method: "POST",
           headers: { apikey: config.SUPABASE_ANON_KEY, "Content-Type": "application/json" },
           credentials: "omit",
@@ -683,6 +685,23 @@
       if (result.data.error) throw new Error(result.data.error);
       return result.data;
     }
+    function leaveSolo() {
+      screen.classList.add("hidden");
+      $("lobby").classList.remove("hidden");
+      $("create-room-btn").focus();
+    }
+    if (id === "animal") {
+      var player = me.nick;
+      return ctrl.enter(screen, {
+        nickname: player, assetUrl: localAssetUrl, leave: leaveSolo,
+        request: function (action, day, run, stats, signal) {
+          if (!canSeeGame(id) || me.nick !== player) throw new Error("account");
+          return foodRequest("animal_pang", {
+            p_action: action, p_day: day, p_run: run, p_stats: stats
+          }, signal);
+        }
+      });
+    }
     ctrl.enter(screen, {
       assetUrl: localAssetUrl,
       canTest: isGunaAdmin(),
@@ -702,11 +721,7 @@
       standings: function (day, signal) {
         return foodRequest("food_hunt_standings", { p_day: day }, signal);
       },
-      leave: function () {
-        screen.classList.add("hidden");
-        $("lobby").classList.remove("hidden");
-        $("create-room-btn").focus();
-      }
+      leave: leaveSolo
     });
   }
   function showLobby() {
@@ -6125,6 +6140,9 @@
     var def = gameDef(selected), solo = !!(def && def.solo);
     $("create-name-group").classList.toggle("hidden", solo);
     $("create-solo-note").classList.toggle("hidden", !solo);
+    $("create-solo-note").textContent = selected === "animal"
+      ? "매일 같은 판에서 무제한 도전 · 오늘의 최고점으로 순위를 겨뤄요."
+      : "혼자 하루 한 판 · 시간제한 없이 이어서 할 수 있어요.";
     $("create-confirm").textContent = solo ? "시작하기" : "방 만들기";
     box.innerHTML = ids.map(function (id) {
       var label = gameName(id);
@@ -6137,6 +6155,7 @@
       var iconClass = "create-game-icon" + (id === "holdem" ? " holdem" : "");
       var icon = '<img class="' + iconClass + '" src="' + localAssetUrl(iconSrc) + '" alt="" width="78" height="78" decoding="async">';
       if (id === "food") icon = '<span class="create-game-icon mystery-icon" aria-hidden="true">?</span>';
+      if (id === "animal") icon = '<span class="create-game-icon animal-icon" aria-hidden="true"></span>';
       return '<button class="create-game-option' + (id === selected ? ' active' : '') + '" data-game="' + esc(id) + '" type="button" aria-pressed="' + (id === selected ? 'true' : 'false') + '">'
         + icon + '<span class="create-game-name">' + esc(label) + '</span></button>';
     }).join("");

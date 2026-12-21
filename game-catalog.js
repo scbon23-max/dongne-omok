@@ -128,6 +128,17 @@ window.GameCatalog = (function () {
       controller: "FoodHunt",
       screenId: "foodgame"
     },
+    animal: {
+      id: "animal",
+      family: "animal",
+      name: "동물팡",
+      rankable: false,
+      solo: true,
+      ownerOnly: true,
+      discoverable: false,
+      controller: "AnimalPang",
+      screenId: "animalgame"
+    },
     holdem_tournament: {
       id: "holdem_tournament",
       family: "holdem",
@@ -190,7 +201,7 @@ window.GameCatalog = (function () {
     }
   };
 
-  var order = ["omok", "alk", "alk_terr", "catchmind", "relay", "territory", "holdem", "food"];
+  var order = ["omok", "alk", "alk_terr", "catchmind", "relay", "territory", "holdem", "food", "animal"];
 
   function get(id) {
     return defs[id] || null;
