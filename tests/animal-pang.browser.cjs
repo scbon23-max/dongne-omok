@@ -483,6 +483,9 @@ async function soundPhone(t, iphone = false) {
     window.contexts = [];
     window.toneCount = 0;
     window.primes = [];
+    window.tracks = [];
+    window.liveTracks = () =>
+      window.tracks.filter((node) => !node.finished && node.context.state !== "closed");
     window.AudioContext = class extends Native {
       constructor(options) {
         super(options);
@@ -493,6 +496,12 @@ async function soundPhone(t, iphone = false) {
         const start = node.start.bind(node);
         node.start = (...args) => {
           if (node.buffer?.length === 1) window.primes.push(navigator.userActivation.isActive);
+          if (node.loop) {
+            window.tracks.push(node);
+            node.addEventListener("ended", () => {
+              node.finished = true;
+            });
+          }
           return start(...args);
         };
         return node;
@@ -527,6 +536,83 @@ async function soundPhone(t, iphone = false) {
   await signal();
   return { ...phoneGame, signal, sound, hint };
 }
+async function enterFever(t) {
+  const phoneGame = await soundPhone(t, true);
+  const { page, game, tiles } = phoneGame;
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const bounds = await game.locator(".board").boundingBox();
+  const move = async (a, b) => {
+    await tiles.nth(a).tap();
+    await tiles.nth(b).tap();
+    await game.locator(".score-replay:enabled").waitFor();
+  };
+  assert.equal(await page.evaluate(() => window.tracks.length), 0);
+  await move(22, 23);
+  assert.equal(await game.locator(".ignition .fever-alert span").innerText(), "다음 3번은 점수 2배!");
+  assert.deepEqual(await game.locator(".board").boundingBox(), bounds);
+  await page.waitForFunction(() => window.liveTracks().length === 1);
+  return { ...phoneGame, move };
+}
+test("Fever stays visible, speeds up for each remaining move and fades after the last one", async (t) => {
+  const { page, game, move, signal, errors } = await enterFever(t);
+  const lit = game.locator(".flames .flame:not(.spent)");
+  assert.equal(await lit.count(), 3);
+  assert.ok(await game.locator(".fever-heading").isVisible());
+  assert.ok(await game.locator(".multiplier").isVisible());
+  await page.waitForTimeout(1300);
+  await signal();
+  assert.equal(await page.evaluate(() => window.tracks[0].playbackRate.value), 1);
+  await move(5, 6);
+  assert.equal(await lit.count(), 2);
+  await page.waitForFunction(() => window.tracks[0].playbackRate.value > 1.04);
+  await move(14, 15);
+  assert.equal(await lit.count(), 1);
+  assert.equal(await game.locator(".fever span").innerText(), "마지막 1번!");
+  await page.waitForFunction(() => window.tracks[0].playbackRate.value > 1.1);
+  await move(14, 21);
+  await page.waitForFunction(() => window.liveTracks().length === 0);
+  assert.equal(await page.evaluate(() => window.tracks.length), 1);
+  assert.ok(await game.locator(".gauge").isVisible());
+  assert.ok(await game.locator(".multiplier").isHidden());
+  assert.ok(await game.locator(".fever-heading").isHidden());
+  assert.deepEqual(errors, []);
+});
+test("Fever music respects dialogs, mute, iPhone app switches and restart", async (t) => {
+  const { page, game, hint, sound, errors } = await enterFever(t);
+  const stopped = () => page.waitForFunction(() => window.liveTracks().length === 0);
+  const playing = () => page.waitForFunction(() => window.liveTracks().length === 1);
+  await game.locator(".guide").tap();
+  await stopped();
+  await game.locator(".got").tap();
+  await playing();
+  await game.locator(".ranks").tap();
+  await stopped();
+  await game.locator(".ranking .close").tap();
+  await playing();
+  await sound.tap();
+  await stopped();
+  await hint.tap();
+  assert.equal(await page.evaluate(() => window.tracks.length), 3);
+  await sound.tap();
+  await playing();
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("pagehide"));
+    window.dispatchEvent(new Event("pageshow"));
+    window.dispatchEvent(new Event("focus"));
+  });
+  await stopped();
+  await page.waitForTimeout(350);
+  assert.equal(await page.evaluate(() => window.tracks.length), 4);
+  await hint.tap();
+  await playing();
+  await game.locator(".restart").tap();
+  await stopped();
+  await game.locator(".confirm-restart").tap();
+  await game.locator(".gauge").waitFor();
+  await hint.tap();
+  assert.equal(await page.evaluate(() => window.tracks.length), 5);
+  assert.deepEqual(errors, []);
+});
 test("Sound on iPhone primes inside a user gesture and scopes explicit media playback to the game", async (t) => {
   const { page, game, sound, signal, errors } = await soundPhone(t, true);
   assert.equal(await page.evaluate(() => window.primes[0]), true);

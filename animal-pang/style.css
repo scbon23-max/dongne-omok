@@ -305,21 +305,92 @@
 #pang-day .fever {
   color: #8decd2;
 }
+#pang-day .fever-heading,
+#pang-day .multiplier,
+#pang-day .flames,
+#pang-day .fever-alert,
+#pang-day.fired .mast h2,
+#pang-day .hot .gauge {
+  display: none;
+}
+#pang-day.fired .fever-heading {
+  position: absolute;
+  left: 49%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.8cqw;
+  white-space: nowrap;
+  font: 900 6.9cqw/1.1 DongnePoster, sans-serif;
+  color: #bf360f;
+}
+#pang-day .fever-heading .flame {
+  width: 7cqw;
+}
+#pang-day.fired .score-cell {
+  background: linear-gradient(#ffe389, #ffc331);
+}
+#pang-day.fired .multiplier {
+  display: inline-block;
+  margin-left: 1cqw;
+  font-style: normal;
+  background: #a12214;
+  color: white;
+  border-radius: 3cqw;
+  padding: 0 1.2cqw;
+  box-shadow: 0 0 0 1px #a12214;
+}
 #pang-day .arena.hot {
-  background: #922f10;
+  background: linear-gradient(#aa2312, #ed4920 22%, #ff9724 72%, #de3212);
   box-shadow:
-    0 0 0 3px #ff9556,
-    0 2px 14px #ef794baa;
+    0 0 0 2px #ffdb56,
+    0 0 0 3px #ff711c,
+    0 2px 16px 3px #ff772b85;
+}
+#pang-day .hot .court {
+  background: #392441;
+}
+#pang-day .hot .tile:nth-child(odd):not(.gold) {
+  background: #512d4c;
 }
 #pang-day .hot .fever {
-  color: #ffefac;
+  color: white;
+  font-size: 4.2cqw;
+  font-weight: 900;
 }
-#pang-day .hot .gauge {
-  width: 12cqw;
-  background: #5d2419;
+#pang-day .hot .flames {
+  display: flex;
+  color: #fff5ab;
 }
-#pang-day .hot .gauge i {
-  background: #ffcf4a;
+#pang-day .flames .flame {
+  width: 5.7cqw;
+}
+#pang-day .flames .spent {
+  opacity: 0.3;
+  filter: grayscale(1);
+}
+#pang-day[data-fever="1"] .fever span {
+  color: #771706;
+  background: #ffeb74;
+  padding: 0.5cqw 2cqw;
+  border-radius: 4cqw;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #pang-day .fever-heading .flame,
+  #pang-day .flames .flame:not(.spent) {
+    transform-origin: 50% 90%;
+    animation: flicker 0.55s ease-in-out infinite alternate;
+  }
+  #pang-day .flames .flame:nth-child(2) {
+    animation-delay: -0.35s;
+  }
+  #pang-day[data-fever="1"] .flame {
+    animation-duration: 0.32s;
+  }
+  @keyframes flicker {
+    from { transform: rotate(-5deg) scale(1.04, 0.92); }
+    to { transform: rotate(5deg) scale(0.96, 1.08); }
+  }
 }
 #pang-day .court {
   position: relative;
@@ -432,6 +503,21 @@
   font-weight: 850;
 }
 #pang-day .power-tip:not([hidden]) + .status {
+  display: none;
+}
+#pang-day .hot .power-tip {
+  position: absolute;
+  left: 2.6cqw;
+  width: 65cqw;
+  font-size: 3.3cqw;
+  gap: 1cqw;
+  justify-content: flex-start;
+}
+#pang-day .hot .power-tip:not([hidden]) + .status {
+  display: flex;
+  justify-content: flex-end;
+}
+#pang-day .hot .power-tip:not([hidden]) + .status :is(.goal, .flames) {
   display: none;
 }
 #pang-day .power-tip .badge {
@@ -677,6 +763,43 @@
 }
 #pang-day .boosted .pay-detail {
   border-color: #ffffff80;
+}
+#pang-day .payoff.ignition {
+  width: 76cqw;
+  background: radial-gradient(ellipse at 50% 0%, #e75116, #ac1c17 70%);
+  border: 0.8cqw solid #ffdc54;
+  box-shadow: 0 1cqw #63142a, 0 0 0 1px #63142a, 0 0 8cqw #ff9d29c9;
+  padding: 3cqw;
+}
+#pang-day .ignition .fever-alert {
+  display: block;
+  margin-bottom: 2.5cqw;
+}
+#pang-day .fever-alert strong {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1cqw;
+  font: 900 8.8cqw/1 DongnePoster, sans-serif;
+  white-space: nowrap;
+  text-shadow: 0 0.7cqw #8c180a;
+}
+#pang-day .fever-alert .flame {
+  width: 9cqw;
+  color: #fff6b2;
+}
+#pang-day .fever-alert .flame:last-child {
+  transform: scaleX(-1);
+}
+#pang-day .fever-alert span {
+  display: inline-block;
+  margin-top: 2cqw;
+  padding: 1cqw 4cqw;
+  background: #ffe05b;
+  border-radius: 5cqw;
+  color: #711515;
+  font-weight: 900;
+  font-size: 5cqw;
 }
 #pang-day .confetti {
   position: absolute;

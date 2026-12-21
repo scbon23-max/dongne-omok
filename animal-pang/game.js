@@ -330,6 +330,131 @@ window.AnimalPang = (() => {
     }
     return { play: cue, disconnect: () => limiter.disconnect() };
   }
+  // Eight original bars in A minor. Render once: the audio clock loops the samples,
+  // so cascades, slow frames and pauses between moves don't alter the rhythm.
+  let songPromise;
+  async function feverMusic(ctx) {
+    const rate = 24000,
+      tick = 2500; // sixteenth notes at 144 BPM
+    const song = ctx.createBuffer(2, tick * 128, rate);
+    const left = song.getChannelData(0),
+      right = song.getChannelData(1);
+    const tau = 2 * Math.PI,
+      { sin, exp } = Math;
+    const samples = new Map();
+    function sample(kind, note, length) {
+      const key = kind + "/" + note + "/" + length;
+      if (samples.has(key)) return samples.get(key);
+      const hz = 440 * 2 ** ((note - 69) / 12);
+      const out = new Float32Array(Math.ceil(length * tick));
+      let prev = 0;
+      for (let i = 0; i < out.length; i++) {
+        const t = i / rate,
+          phase = tau * t * hz;
+        const edge = Math.min(1, i / 72, (out.length - i) / 210);
+        let v;
+        if (kind === "kick") {
+          v = sin(tau * (55 * t + 3.2 * (1 - exp(-53 * t)))) * exp(-15 * t);
+        } else if (kind === "hat" || kind === "snare") {
+          const noise = Math.random() * 2 - 1;
+          v =
+            kind === "hat"
+              ? (noise - prev) * exp(-61 * t)
+              : (noise * 0.78 + sin(tau * 194 * t) * exp(-16 * t)) * exp(-18 * t);
+          prev = noise;
+        } else if (kind === "bass") {
+          v = (sin(phase) + 0.52 * sin(phase * 2) + 0.23 * sin(phase * 3)) * exp(-6 * t);
+        } else if (kind === "chord") {
+          v =
+            (sin(phase) + 0.55 * sin(phase * 2) + 0.36 * sin(phase * 3.012) + 0.21 * sin(phase * 4)) *
+            exp(-8 * t);
+        } else if (kind === "pluck") {
+          v = sin(phase + 1.2 * sin(phase * 2) * exp(-24 * t)) * exp(-11 * t);
+        } else {
+          v = (sin(phase) + 0.35 * sin(phase * 2.005) + 0.17 * sin(phase * 3)) * exp(-7 * t);
+        }
+        out[i] = v * edge;
+      }
+      samples.set(key, out);
+      return out;
+    }
+    function add(at, kind, pitch, length, volume, pan = 0) {
+      const data = sample(kind, pitch, length);
+      for (let i = 0; i < data.length; i++) {
+        const pos = (at * tick + i) % left.length;
+        left[pos] += data[i] * volume * (1 - pan);
+        right[pos] += data[i] * volume * (1 + pan);
+      }
+    }
+    const basses = [45, 41, 43, 40, 45, 38, 41, 40];
+    const runs = [
+      [69, 72, 76, 81],
+      [69, 72, 77, 81],
+      [67, 71, 74, 79],
+      [68, 71, 76, 80],
+      [69, 72, 76, 84],
+      [69, 74, 77, 81],
+      [69, 72, 77, 84],
+      [68, 71, 74, 80],
+    ];
+    for (let bar = 0; bar < 8; bar++) {
+      // Yield between bars so the first fever animation stays responsive.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const at = bar * 16,
+        bass = basses[bar],
+        notes = runs[bar];
+      for (const i of [0, 6, 8, bar % 2 ? 14 : 11]) add(at + i, "kick", 0, 2, 0.36);
+      for (const i of [4, 12]) add(at + i, "snare", 0, 1.7, 0.18);
+      for (let i = 0; i < 16; i += 2) add(at + i, "hat", 0, 1, i % 4 ? 0.1 : 0.046, i % 4 ? 0.23 : -0.23);
+      for (const i of [0, 3, 6, 8, 11, 14])
+        add(at + i, "bass", bass + (i === 3 || i === 11 ? 12 : 0), 1.77, 0.219);
+      for (const i of [2, 7, 10, 15]) {
+        add(at + i, "chord", notes[0] - 12, 1.75, 0.061, -0.35);
+        add(at + i, "chord", notes[1] - 12, 1.75, 0.054, 0.35);
+        add(at + i, "chord", notes[2] - 12, 1.75, 0.053);
+      }
+      const motif = bar % 2 ? [3, 2, 1, 2, 0, 1, 2, 1] : [0, 1, 2, 1, 3, 2, 0, 1];
+      motif.forEach((n, i) =>
+        add(at + 2 * i, "pluck", notes[n], 2.6, i % 2 ? 0.065 : 0.083, i % 2 ? 0.28 : -0.28),
+      );
+      if (bar >= 4) {
+        const response = bar % 2 ? [3, 2, 1, 0, 1] : [0, 2, 1, 2, 3];
+        response.forEach((n, i) => add(at + [0, 3, 6, 10, 12][i], "lead", notes[n], 3.5, 0.125));
+      }
+      if (bar % 4 === 3)
+        for (const i of [10, 13, 14, 15]) add(at + i, "snare", 0, 1, 0.08 + (i - 10) * 0.017);
+    }
+    return song;
+  }
+  function startMusic(ctx, master, song) {
+    const source = ctx.createBufferSource(),
+      level = ctx.createGain(),
+      now = ctx.currentTime;
+    source.buffer = song;
+    source.loop = true;
+    source.connect(level).connect(master);
+    level.gain.setValueAtTime(0, now);
+    level.gain.linearRampToValueAtTime(0.24, now + 0.24);
+    source.start();
+    return {
+      tempo(left) {
+        source.playbackRate.setTargetAtTime(1 + (3 - left) * 0.065, ctx.currentTime, 0.095);
+      },
+      stop(fade) {
+        if (!fade) {
+          level.disconnect();
+          source.stop();
+          return;
+        }
+        const t = ctx.currentTime;
+        const volume = level.gain.value;
+        level.gain.cancelScheduledValues(t);
+        level.gain.setValueAtTime(volume, t);
+        level.gain.setTargetAtTime(0, t, 0.044);
+        source.stop(t + 0.2);
+      },
+    };
+  }
   function gameSound(field, key, signal) {
     const button = field.querySelector("#pd-sound");
     const ios =
@@ -375,15 +500,63 @@ window.AnimalPang = (() => {
       button.title = waiting
         ? "소리 연결 대기 중 · 다음 터치에 다시 시도해요"
         : enabled
-          ? "효과음 끄기"
-          : "효과음 켜기";
-      button.setAttribute("aria-label", waiting ? button.title : "효과음");
+          ? "효과음과 피버 음악 끄기"
+          : "효과음과 피버 음악 켜기";
+      button.setAttribute("aria-label", waiting ? button.title : "효과음과 피버 음악");
       button
         .querySelector("#pd-wave")
         .setAttribute("d", enabled ? "M16 8Q20 12 16 16M19 5Q26 12 19 19" : "M17 10L22 15M17 15L22 10");
     }
     const active = () => enabled && !asleep && !document.hidden && !signal.aborted;
+    let feverLeft = 0,
+      armedMusic = false,
+      startingMusic = false,
+      track;
+    const panels = [...field.parentElement.querySelectorAll("dialog")];
+    function canPlayMusic() {
+      return (
+        active() &&
+        armedMusic &&
+        feverLeft > 0 &&
+        audio?.state === "running" &&
+        mix &&
+        !field.hidden &&
+        !panels.some((p) => p.open)
+      );
+    }
+    function stopMusic(fade = false) {
+      try {
+        track?.stop(fade);
+      } catch {}
+      track = null;
+    }
+    function syncMusic() {
+      if (!canPlayMusic()) return stopMusic(true);
+      if (track) {
+        track.tempo(feverLeft);
+        return;
+      }
+      if (startingMusic) return;
+      startingMusic = true;
+      (songPromise ??= feverMusic(audio))
+        .then((song) => {
+          if (!canPlayMusic()) return;
+          track = startMusic(audio, master, song);
+          track.tempo(feverLeft);
+        })
+        .catch(() => {
+          songPromise = null;
+          stopMusic();
+        })
+        .finally(() => {
+          startingMusic = false;
+        });
+    }
+    const panelChanges = new MutationObserver(syncMusic);
+    for (const panel of panels) panelChanges.observe(panel, { attributes: true, attributeFilter: ["open"] });
+    signal.addEventListener("abort", () => panelChanges.disconnect(), { once: true });
     function clearOutput() {
+      stopMusic();
       clearTimeout(watchdog);
       watchdog = waking = queued = null;
       // Disconnect scheduled notes before suspension so they cannot play on return.
@@ -426,6 +599,7 @@ window.AnimalPang = (() => {
         const cue = queued;
         queued = null;
         if (cue && performance.now() - cue.at < 400) mix.play(cue.name, cue.options);
+        if (feverLeft && !track) syncMusic();
         if (button.classList.contains("waiting")) display();
         // Some mobile browsers report "running" while the audio clock is frozen.
         // Probe only on use, with one replacement at most and no permanent polling.
@@ -496,12 +670,14 @@ window.AnimalPang = (() => {
       wake(true, name === "on");
     }
     function endSession() {
+      armedMusic = false;
       epoch++;
       release();
       mediaPlayback(false);
     }
     function pause() {
       asleep = true;
+      armedMusic = false;
       if (ios) return endSession();
       epoch++;
       clearOutput();
@@ -524,6 +700,7 @@ window.AnimalPang = (() => {
       display();
       if (enabled) {
         if (!document.hidden) asleep = false;
+        armedMusic = active();
         if (active()) mediaPlayback(true);
         play("on");
       } else endSession();
@@ -531,7 +708,12 @@ window.AnimalPang = (() => {
     const gesture = (e) => {
       if (e.target.closest("#pd-sound") || !enabled || document.hidden) return;
       if (ios && e.isTrusted) asleep = false;
-      const firstTouch = ios && !audio && e.target.closest(".board, .punch, .tip, .score-replay");
+      const gameInput = e.target.closest(".board, .punch, .tip, .score-replay");
+      if (gameInput && !armedMusic) {
+        armedMusic = true;
+        if (feverLeft) syncMusic();
+      }
+      const firstTouch = ios && !audio && gameInput;
       if (audio?.state !== "running" && (firstTouch || audio || button.classList.contains("waiting")))
         wake(true, true);
     };
@@ -547,6 +729,11 @@ window.AnimalPang = (() => {
     display();
     return {
       play,
+      fever(left) {
+        if (feverLeft === left) return;
+        feverLeft = left;
+        syncMusic();
+      },
       // Animation steps may finish after an app switch or mute. Never replay that turn.
       turn() {
         const started = epoch;
@@ -556,10 +743,13 @@ window.AnimalPang = (() => {
       },
     };
   }
+  const flame =
+    '<svg class="flame" viewBox="0 0 36 42" aria-hidden="true"><path d="M16 2C18 13 4 15 4 26c0 8 6 14 14 14s14-6 14-14c0-5-2-10-6-13 0 5-2 7-4 7 3-7 0-14-6-18Z" fill="#ff5528" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M17 15c0 8-8 9-8 15 0 5 4 8 9 8s9-4 9-9c0-3-1-5-3-7 0 3-2 4-3 4 1-5-1-8-4-11Z" fill="#ffda38"/><path d="M19 25c0 4-5 4-5 9 0 2 2 4 4 4 3 0 5-2 5-5s-2-6-4-8Z" fill="#fffde3"/></svg>';
   const markup = `<div id="pang-day">
 <div class="mast">
 <button class="return" type="button" aria-label="대기실로 돌아가기">‹ 대기실</button>
 <h2>동물<span>팡</span></h2>
+<div class="fever-heading" aria-hidden="true">${flame}피버 타임</div>
 <div class="feedback-controls">
 <button class="sound" type="button" id="pd-vibration" aria-label="진동" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7.5" y="3" width="9" height="18" rx="2"/><path d="M11 18h2"/><path class="shake" d="M4.5 7Q2.5 12 4.5 17M19.5 7Q21.5 12 19.5 17M1.5 9Q.5 12 1.5 15M22.5 9Q23.5 12 22.5 15"/><path class="no-shake" d="M3 3l18 18"/></svg></button>
 <button class="sound" type="button" id="pd-sound" aria-label="효과음" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9H7L13 4V20L7 15H3Z"/><path id="pd-wave" d="M17 10L22 15M17 15L22 10"/></svg></button>
@@ -572,16 +762,17 @@ window.AnimalPang = (() => {
 </div>
 <div class="dash">
 <div><span>남은 이동</span><b id="pd-left">20</b></div>
-<div class="score-cell"><span>점수</span><b id="pd-score">0</b><button type="button" class="score-replay" disabled aria-label="직전 득점 다시 보기" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v6h6M4 11a8 8 0 1 1 2 7M12 8v5l3 1"/></svg></button></div>
+<div class="score-cell"><span>점수<i class="multiplier">2배</i></span><b id="pd-score">0</b><button type="button" class="score-replay" disabled aria-label="직전 득점 다시 보기" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v6h6M4 11a8 8 0 1 1 2 7M12 8v5l3 1"/></svg></button></div>
 <div><span>최대 콤보</span><b id="pd-combo">0</b></div>
 </div>
 <div class="arena">
 <div class="power-tip" role="status" hidden></div>
 <div class="status">
 <div class="goal"><span class="coin" aria-hidden="true">✦</span><span class="stage">황금칸 1단계</span><b>0 / 6</b></div>
-<div class="fever"><span>피버</span><div class="gauge" role="progressbar" aria-label="피버 충전" aria-valuemin="0" aria-valuemax="30" aria-valuenow="0"><i></i></div></div>
+<div class="fever"><div class="flames" aria-hidden="true">${flame.repeat(3)}</div><span>피버</span><div class="gauge" role="progressbar" aria-label="피버 충전" aria-valuemin="0" aria-valuemax="30" aria-valuenow="0"><i></i></div></div>
 </div>
 <div class="court"><div class="board" role="group" aria-label="동물 맞추기 7열 9행"></div><div class="fx" aria-hidden="true"></div><div class="payoff celebrating" hidden>
+  <div class="fever-alert"><strong>${flame}피버 타임!${flame}</strong><span></span></div>
   <div class="pay-top"><div class="pay-face"></div><div><span class="pay-name"></span><b class="pay-points"></b></div></div>
   <div class="pay-detail" hidden></div>
   <div class="pay-list" hidden></div>
@@ -854,6 +1045,7 @@ window.AnimalPang = (() => {
       return true;
     }
     async function load() {
+      sound.fever(0);
       const n = ++loadId;
       revision++;
       view++;
@@ -1345,13 +1537,24 @@ window.AnimalPang = (() => {
       $("#pd-combo").textContent = combo;
       $(".stage").textContent = "황금칸 " + Math.min(3, stage + 1) + "단계";
       $(".goal b").textContent = gold.length ? 6 - gold.length + " / 6" : "완료!";
-      arena.classList.toggle("hot", fever > 0);
-      $(".fever span").textContent = fever ? "피버 ×2 · " + fever + "회" : "피버";
-      const pct = fever ? fever / 3 : heat / FILL;
-      $(".gauge i").style.width = pct * 100 + "%";
-      $(".gauge").setAttribute("aria-label", fever ? "피버 남은 횟수" : "피버 충전");
-      $(".gauge").setAttribute("aria-valuemax", fever ? 3 : FILL);
-      $(".gauge").setAttribute("aria-valuenow", fever || heat);
+      if (field.dataset.fever !== String(fever)) {
+        field.dataset.fever = String(fever);
+        field.classList.toggle("fired", fever > 0);
+        arena.classList.toggle("hot", fever > 0);
+        $(".fever span").textContent = fever === 1 ? "마지막 1번!" : fever ? fever + "번 남음" : "피버";
+        $(".flames")
+          .querySelectorAll("svg")
+          .forEach((el, i) => el.classList.toggle("spent", i >= fever));
+        if (fever)
+          animate(
+            $(".fever"),
+            [{ transform: "scale(.84)" }, { transform: "scale(1.1)" }, { transform: "scale(1)" }],
+            315,
+          );
+      }
+      sound.fever(fever);
+      $(".gauge i").style.width = (heat / FILL) * 100 + "%";
+      $(".gauge").setAttribute("aria-valuenow", heat);
     }
     function result() {
       const done = game.left === 0;
@@ -1620,11 +1823,14 @@ window.AnimalPang = (() => {
       const detail = [];
       if (bonus) detail.push("황금칸 " + stage + "단계 보너스 " + num(bonus) + "점 포함");
       else if (coins) detail.push("황금칸 " + coins + "개");
-      if (fever) detail.push("피버 시작! 다음 " + fever + "번은 2배");
-      else if (created) detail.push(skills[created].name + " 특수 동물 탄생");
+      if (fever && review) detail.push("피버 시작! 다음 " + fever + "번은 2배");
+      else if (created && !fever) detail.push(skills[created].name + " 특수 동물 탄생");
       const title = (label.join(" · ") || hits + "마리 팡!") + (n > 1 ? " 합계" : "");
       ticket.hidden = false;
-      ticket.style.top = (review ? 50 : top) + "%";
+      const ignition = !!fever && !review;
+      ticket.classList.toggle("ignition", ignition);
+      if (ignition) $(".fever-alert span").textContent = "다음 " + fever + "번은 점수 2배!";
+      ticket.style.top = (review || ignition ? 50 : top) + "%";
       ticket.classList.toggle("review", review);
       $(".pay-list").hidden = $(".dismiss").hidden = !review;
       if (review) showBreakdown(data.rows);
@@ -1953,7 +2159,7 @@ window.AnimalPang = (() => {
         msg.textContent = turn.shuffled
           ? "동물을 다시 섞었어요!"
           : game.fever
-            ? "다음 " + game.fever + "번은 점수 2배!"
+            ? "피버 " + game.fever + "번 남음 · 점수 2배!"
             : complete
               ? game.stage === 3
                 ? "세 단계 모두 성공!"
