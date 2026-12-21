@@ -48,7 +48,7 @@ window.FoodHunt = (function () {
       cancel();
       if (id === "finish" || !popup.open) $("panel-back").hidden = true;
       else if (active("finish")) $("panel-back").hidden = false;
-      for (const panel of ["book", "records", "help", "finish"]) $(panel).hidden = panel !== id;
+      for (const panel of ["book", "records", "help", "finish", "trial-panel"]) $(panel).hidden = panel !== id;
       $("title").textContent = title;
       if (!popup.open) popup.showModal();
       popup.scrollTop = 0;
@@ -460,7 +460,7 @@ window.FoodHunt = (function () {
       cell.onclick = () => {
         if (blocked || trialBusy || !$("celebrate").hidden || data?.done || data?.opened.some((c) => c.i === i))
           return;
-        if (trialFailed || pending) return;
+        if ($("popup").open || pending) return;
         if (practice) return practiceTurn(i);
         // During a read, buffer only the first tap and bind it to the visible day.
         if (!data || busy) {
@@ -524,7 +524,7 @@ window.FoodHunt = (function () {
       updateControls();
       $("date").dateTime = day || "";
       $("date").textContent = testing
-        ? "테스트"
+        ? "테스트 · 기록 제외"
         : practice
           ? "연습판"
           : Number(day.slice(5, 7)) + "월 " + Number(day.slice(-2)) + "일";
@@ -582,7 +582,7 @@ window.FoodHunt = (function () {
       );
       $("club-share").hidden = $("share").hidden = !!practice;
       $("feedback").textContent = "";
-      $("result-book").hidden = $("result-rank").hidden = !!practice;
+      root.querySelector(".finish-links").hidden = !!practice;
       if (practice) {
         $("score").textContent = n + "회 · 기록 제외";
         panel.show("finish", testing ? "테스트 성공!" : "연습 성공!");
@@ -595,7 +595,7 @@ window.FoodHunt = (function () {
     $("result").onclick = $("panel-back").onclick = finish;
 
     // Trial requests return only fresh test layouts. Trial moves never call the daily RPC.
-    const trialButtons = [...root.querySelectorAll(".trial-start")];
+    const trialStart = root.querySelector("#trial-panel .trial-start");
     let trialBusy = false,
       trialFailed = false,
       lastLayout = null;
@@ -603,27 +603,46 @@ window.FoodHunt = (function () {
       const unavailable = !data || !!practice || !!pending || blocked || trialBusy;
       $("history").disabled = $("open-book").disabled = unavailable;
       $("result").disabled = trialBusy || blocked;
-      const allowed = api.canTest === true && !!data && (!practice || testing) && !blocked;
-      $("trial-panel").hidden = !allowed;
-      $("trial-panel").classList.toggle("is-test", testing);
-      $("trial-return").hidden = !testing && !trialFailed;
+      if (api.canTest !== true) return;
+      const ready = !!data && !blocked && (!practice || testing);
+      $("trial-return").hidden = !testing;
       $("trial-return").disabled = trialBusy;
       $("trial-label").textContent = trialBusy
         ? "테스트 준비 중…"
         : trialFailed
-          ? "테스트 대기"
-          : testing
-            ? "테스트 · 기록 제외"
-            : "공식 모드 · 순위 반영";
-      for (const button of trialButtons) {
-        button.hidden = !allowed || trialFailed;
-        button.textContent = testing ? "다시 하기" : "테스트 시작";
-        button.disabled = trialBusy || busy || !!pending;
-      }
+          ? "테스트 판을 열지 못했어요. 다시 시도해 주세요."
+          : !ready
+            ? "게임방에 연결한 뒤 시작할 수 있어요."
+            : pending || busy
+              ? "공식 기록 확인 중…"
+              : testing
+                ? "테스트 판 진행 중"
+                : "현재 공식 판 · 기록 유지";
+      trialStart.textContent = trialFailed ? "다시 시도" : testing ? "새 테스트 판 시작" : "테스트 시작";
+      trialStart.disabled = !ready || trialBusy || busy || !!pending;
+    }
+    if (api.canTest === true) {
+      const title = $("game-title");
+      title.tabIndex = 0;
+      title.setAttribute("role", "button");
+      title.setAttribute("aria-label", "오늘의 간식 찾기 · 테스트 메뉴");
+      title.setAttribute("aria-haspopup", "dialog");
+      title.onclick = () => {
+        if (disposed || !$("celebrate").hidden || $("popup").open) return;
+        trialFailed = false;
+        updateControls();
+        panel.show("trial-panel", "테스트 메뉴");
+      };
+      title.onkeydown = (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        if (!event.repeat) title.click();
+      };
     }
     async function beginTrial() {
       if (
         api.canTest !== true ||
+        !panel.active("trial-panel") ||
         !data ||
         blocked ||
         (practice && !testing) ||
@@ -635,19 +654,19 @@ window.FoodHunt = (function () {
         return;
       trialBusy = true;
       trialFailed = false;
-      clearTimeout(retryTimer);
-      panel.close();
-      screen.scrollTop = 0;
-      notice();
       updateControls();
       try {
-        const { result: reply, error, cancelled } = await gameRequest.run(6000, (signal) => api.trial(signal));
-        if (disposed || cancelled) return;
+        const { result: reply, error, cancelled } = await panel.run(6000, (signal) => api.trial(signal));
+        if (disposed || cancelled || !panel.active("trial-panel")) return;
         if (error) throw error;
         const layout = reply.layouts?.find(
           (cells) => validLayout(cells) && (!lastLayout || cells.some((i) => !lastLayout.includes(i)))
         );
         if (!layout) throw new Error("layout");
+        clearTimeout(retryTimer);
+        panel.close();
+        screen.scrollTop = 0;
+        notice();
         if (!testing) official = data;
         lastLayout = layout;
         testing = true;
@@ -657,23 +676,15 @@ window.FoodHunt = (function () {
       } catch (error) {
         if (disposed) return;
         trialFailed = true;
-        notice("테스트 연결 실패 · 입력 잠김", "다시 시도");
       } finally {
         trialBusy = false;
         if (!disposed) updateControls();
       }
     }
-    for (const button of trialButtons) button.onclick = beginTrial;
+    trialStart.onclick = beginTrial;
     $("trial-return").onclick = () => {
-      if (trialBusy || !$("celebrate").hidden) return;
-      if (trialFailed && !testing) {
-        trialFailed = false;
-        notice();
-        updateControls();
-        load();
-        return;
-      }
-      if (!testing || !official) return;
+      if (api.canTest !== true || !panel.active("trial-panel") || trialBusy || !testing || !official) return;
+      panel.close();
       testing = false;
       trialFailed = false;
       const saved = official;
@@ -771,7 +782,6 @@ window.FoodHunt = (function () {
     }
     async function load(i) {
       if (disposed || busy || blocked || testing || trialBusy) return;
-      trialFailed = false;
       if (!$("celebrate").hidden) {
         scheduleRetry();
         return;
@@ -833,7 +843,6 @@ window.FoodHunt = (function () {
       }
     }
     $("retry").onclick = () => {
-      if (trialFailed) return beginTrial();
       if (blocked) return leave();
       if (available) {
         if (!$("celebrate").hidden) dismissPrize();
@@ -842,7 +851,7 @@ window.FoodHunt = (function () {
       } else load();
     };
     function resume() {
-      if (document.hidden || disposed || blocked || trialBusy || trialFailed) return;
+      if (document.hidden || disposed || blocked || trialBusy) return;
       retryStyle();
       for (const image of root.querySelectorAll(".art:not(.ready) img")) {
         if (image.complete && !image.naturalWidth) image.src = image.src;

@@ -34,7 +34,7 @@
 })();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
-<meta name="app-build" content="20261221-snack-guide-v14">
+<meta name="app-build" content="20261221-snack-title-v15">
 <title>동네 운동회 게임방</title>
 <meta property="og:type" content="website">
 <meta property="og:title" content="동네 운동회 게임방">
@@ -109,11 +109,10 @@
 <main tabindex="-1">
 <header>
  <button id="back" aria-label="게임방으로 돌아가기"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>로비</button>
- <div><div class="eyebrow">동네운동회 <span>✦</span> <time id="date">오늘</time></div>
+ <div id="game-title"><div class="eyebrow">동네운동회 <span>✦</span> <time id="date">오늘</time></div>
  <h1>오늘의 <em>간식 찾기</em></h1></div>
  <button class="history" id="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-8m8 8V4m8 16V9"/></svg>기록·순위</button>
 </header>
-<div id="trial-panel" hidden><span id="trial-label" role="status">공식 모드 · 순위 반영</span><button class="trial-start" hidden>테스트 시작</button><button id="trial-return" hidden>공식 복귀</button></div>
 <div class="tray">
  <div class="menu" aria-label="찾은 순서"><div></div><div></div><div></div></div>
  <div class="counts">
@@ -135,6 +134,12 @@
 </main>
 <dialog id="popup" aria-labelledby="title">
  <div class="row panel-heading"><button id="panel-back" aria-label="결과로 돌아가기" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7"/></svg></button><h2 id="title" tabindex="-1"></h2><button id="close" aria-label="닫기">×</button></div>
+ <section id="trial-panel" hidden>
+  <p id="trial-label" role="status"></p>
+  <p>테스트 판은 순위와 도감에 반영되지 않아요.<br>제목을 다시 누르면 공식 판으로 돌아갈 수 있어요.</p>
+  <button type="button" class="main trial-start">테스트 시작</button>
+  <button type="button" class="main" id="trial-return" hidden>공식 판으로 돌아가기</button>
+ </section>
  <section id="help" hidden>
  <div class="food-guide">
   <p><strong>최대한 적은 시도로 간식 3개를 찾아요!</strong></p>
@@ -205,7 +210,7 @@
  <details id="preview"><summary>공유 문구 미리보기</summary><div id="share" hidden></div></details>
  <button class="main" id="club-share" type="button" disabled hidden>운동회 톡방에 공유</button>
  <p id="feedback" role="status"></p>
- <div class="finish-links"><button id="result-book">내 도감</button><button id="result-rank">기록·순위</button><button class="trial-start" hidden>테스트 시작</button></div>
+ <div class="finish-links"><button id="result-book">내 도감</button><button id="result-rank">기록·순위</button></div>
  </section>
 </dialog>
 </template>

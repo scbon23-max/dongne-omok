@@ -17,7 +17,7 @@ test.before(async () => {
 });
 test.after(async () => browser?.close());
 
-async function room(t, finished = false) {
+async function room(t, finished = false, canTest = true) {
   const p = await browser.newPage({ viewport: { width: 360, height: 720 } });
   t.after(() => p.close());
   p.setDefaultTimeout(3000);
@@ -27,51 +27,55 @@ async function room(t, finished = false) {
       return route.fulfill({ path: path.join(dir, u.pathname.slice(1)) });
     return route.abort();
   });
-  await p.setContent('<base href="https://offline.test/">' + markup);
+  await p.setContent('<!doctype html><base href="https://offline.test/">' + markup);
   for (const script of scripts) await p.addScriptTag({ path: path.join(dir, script) });
-  await p.evaluate((done) => {
-    const day = "2026-12-21",
-      nickname = "A";
-    const board = {
-      day,
-      nickname,
-      done,
-      stats: { count: 0, best: null, avg: null },
-      history: [],
-      opened: done ? [53, 63, 72].map((snack, i) => ({ i, food: i, snack })) : []
-    };
-    const calls = [],
-      sends = [];
-    const api = {
-      canTest: true,
-      assetUrl: (file) => file,
-      leave() {},
-      play: async (d, i) => {
-        if (i !== null) {
-          calls.push([d, i]);
-          if (!board.opened.some((c) => c.i === i)) board.opened.push({ i, d: 1 });
-        } else if (window.hold) await new Promise((resolve) => (window.release = resolve));
-        return structuredClone(board);
-      },
-      trial: async () => ({
+  await p.evaluate(
+    ({ done, canTest }) => {
+      const day = "2026-12-21",
+        nickname = "A";
+      const board = {
         day,
-        layouts: [
-          [7, 15, 22],
-          [0, 8, 16]
-        ]
-      }),
-      collection: async () => ({ items: [{ id: 72, total: 2, best: 1, first_day: day, last_day: day }] }),
-      standings: async () => ({ today: day, day, first: day, people: [] }),
-      share: async (d, send) => {
-        if (send) sends.push(d);
-        return { status: sends.length ? "queued" : "ready", place: 1, tries: 3, tied: true };
-      }
-    };
-    const screen = document.querySelector("#foodgame");
-    Object.assign(window, { board, api, calls, sends, screenNode: screen });
-    window.FoodHunt.enter(screen, api);
-  }, finished);
+        nickname,
+        done,
+        stats: { count: 0, best: null, avg: null },
+        history: [],
+        opened: done ? [53, 63, 72].map((snack, i) => ({ i, food: i, snack })) : []
+      };
+      const calls = [],
+        sends = [];
+      const api = {
+        canTest,
+        assetUrl: (file) => file,
+        leave() {},
+        play: async (d, i) => {
+          if (i !== null) {
+            calls.push([d, i]);
+            if (!board.opened.some((c) => c.i === i)) board.opened.push({ i, d: 1 });
+          } else if (window.hold) await new Promise((resolve) => (window.release = resolve));
+          return structuredClone(board);
+        },
+        trial: async () => ({
+          day,
+          layouts: [
+            [7, 15, 22],
+            [0, 8, 16]
+          ]
+        }),
+        collection: async () => ({ items: [{ id: 72, total: 2, best: 1, first_day: day, last_day: day }] }),
+        standings: async () => ({ today: day, day, first: day, people: [] }),
+        share: async (d, send) => {
+          if (send) sends.push(d);
+          return { status: sends.length ? "queued" : "ready", place: 1, tries: 3, tied: true };
+        }
+      };
+      const screen = document.querySelector("#foodgame");
+      Object.assign(window, { board, api, calls, sends, screenNode: screen });
+      window.FoodHunt.enter(screen, api);
+    },
+    { done: finished, canTest }
+  );
   await p.waitForFunction(() => !screenNode.shadowRoot.getElementById("open-book").disabled);
+  await p.waitForFunction(() => screenNode.shadowRoot.querySelector("link").sheet !== null);
   return p;
 }
 test("one tap during a passive refresh survives, rapid extra taps do not", async (t) => {
@@ -121,7 +125,10 @@ test("preview never sends, repeated share taps enqueue once, trial is isolated",
     button.click();
   });
   assert.deepEqual(await p.evaluate(() => sends), ["2026-12-21"]);
-  await p.click("#finish .trial-start");
+  assert.equal(await p.locator("#finish .trial-start").count(), 0);
+  await p.click("#close");
+  await p.click("#game-title");
+  await p.click("#trial-panel .trial-start");
   for (const i of [7, 15, 22]) {
     await p.locator(".tile").nth(i).click();
     await p.click("#celebrate");
@@ -130,6 +137,7 @@ test("preview never sends, repeated share taps enqueue once, trial is isolated",
   assert.equal(await p.isVisible("#result-book"), false);
   assert.deepEqual(await p.evaluate(() => calls), []);
   await p.click("#close");
+  await p.click("#game-title");
   await p.click("#trial-return");
   await p.locator("#result").waitFor();
   assert.equal(await p.locator(".tile.hit").count(), 3);
@@ -236,11 +244,13 @@ test("a failed trial cannot accidentally play the official board", async (t) => 
   await p.evaluate(() => {
     api.trial = async () => ({ layouts: [[0, 1, 63]] });
   });
+  await p.click("#game-title");
   await p.click("#trial-panel .trial-start");
-  await p.getByText(/입력 잠김/).waitFor();
-  await p.locator(".tile").nth(7).click();
+  await p.getByText(/테스트 판을 열지 못했어요/).waitFor();
+  assert(await p.locator("#trial-panel").isVisible());
+  await p.evaluate(() => screenNode.shadowRoot.querySelectorAll(".tile")[7].click());
   assert.deepEqual(await p.evaluate(() => calls), []);
-  await p.click("#trial-return");
+  await p.click("#close");
   await p.locator(".tile").nth(7).click();
   assert.equal(await p.evaluate(() => calls.length), 1);
 });
@@ -439,4 +449,49 @@ test("one click survives immediate tab close, including a slow cross-origin pref
   assert.deepEqual(received.slice(1), [
     { closed: true, args: { p_nick: "A", p_hash: "fixture", p_day: "2026-12-21", p_send: true } }
   ]);
+});
+
+test("only the owner can open trial controls from the title; the ordinary boards are identical", async (t) => {
+  const owner = await room(t);
+  const member = await room(t, false, false);
+  for (const page of [owner, member]) {
+    await page.evaluate(() => document.fonts.ready);
+    await page.mouse.move(0, 0);
+    assert.equal(await page.locator("main #trial-panel,main .trial-start,main #trial-return").count(), 0);
+    assert.equal(await page.isVisible("#trial-panel"), false);
+  }
+  const raster = async (page) => page.locator("main").screenshot({ animations: "disabled" });
+  assert((await raster(owner)).equals(await raster(member)));
+  await member.click("#game-title");
+  assert.equal(await member.isVisible("#popup"), false);
+  assert.equal(await member.locator("#game-title").getAttribute("role"), null);
+  await owner.locator("#game-title").press("Enter");
+  assert(await owner.isVisible("#trial-panel"));
+  await owner.click("#close");
+  await owner.click("#game-title em");
+  await owner.click(".trial-start");
+  await owner.getByText("테스트 · 기록 제외", { exact: true }).waitFor();
+  assert.equal(await owner.isVisible("#trial-return"), false);
+  await owner.click("#game-title");
+  await owner.click("#trial-return");
+  assert.equal(await owner.isVisible("#popup"), false);
+  assert.equal(await owner.textContent("#date"), "12월 21일");
+  assert.deepEqual(await owner.evaluate(() => calls), []);
+});
+
+test("closing the title menu cancels a delayed trial without changing the board", async (t) => {
+  const p = await room(t);
+  await p.evaluate(() => {
+    api.trial = () =>
+      new Promise((resolve) => {
+        window.release = () => resolve({ layouts: [[7, 15, 22]] });
+      });
+  });
+  await p.click("#game-title");
+  await p.click(".trial-start");
+  await p.keyboard.press("Escape");
+  await p.evaluate(() => release());
+  await p.locator(".tile").nth(4).click();
+  assert.deepEqual(await p.evaluate(() => calls), [["2026-12-21", 4]]);
+  assert.equal(await p.textContent("#date"), "12월 21일");
 });
