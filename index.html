@@ -34,7 +34,7 @@
 })();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
-<meta name="app-build" content="20261221-snack-art-v5">
+<meta name="app-build" content="20261221-snack-trial-v6">
 <title>동네 운동회 게임방</title>
 <meta property="og:type" content="website">
 <meta property="og:title" content="동네 운동회 게임방">
@@ -113,7 +113,7 @@
  <h1>오늘의 <em>간식 찾기</em></h1></div>
  <button class="history" id="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-8m8 8V4m8 16V9"/></svg>기록·순위</button>
 </header>
-<div id="trial-panel" hidden><span id="trial-label">테스트 전용</span><button class="trial-start" hidden>다시 하기</button><button id="trial-return" hidden>공식 판으로</button></div>
+<div id="trial-panel" hidden><span id="trial-label" role="status">공식 모드 · 순위 반영</span><button class="trial-start" hidden>테스트 시작</button><button id="trial-return" hidden>공식 복귀</button></div>
 <div class="menu" aria-label="찾은 순서">
  <div></div><div></div><div></div>
 </div>
@@ -152,7 +152,7 @@
  <textarea id="share" rows="4" readonly aria-label="공유할 결과"></textarea>
  <button class="main" id="copy">카톡용 결과 복사</button>
  <p id="feedback" role="status"></p>
- <div class="finish-links"><button id="result-rank">기록·순위</button><button class="trial-start" hidden>다시 하기</button></div>
+ <div class="finish-links"><button id="result-rank">기록·순위</button><button class="trial-start" hidden>테스트 시작</button></div>
  </section>
 </dialog>
 </template>

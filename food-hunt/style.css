@@ -92,6 +92,8 @@ small{display:block;font-size:12px;color:var(--muted);margin-top:10px}
 #feedback:empty{display:none}
 #trial-panel,#network{background:#ffebd8;border:1px solid #f1c49f;color:var(--rust);border-radius:11px;margin-top:10px;padding:4px 6px 4px 11px;font-weight:750;font-size:12px}
 #trial-label{margin-right:auto}
+#trial-panel:not(.is-test){background:#e5f5ee;color:#10664f;border-color:#a0d8bf}
+#trial-panel.is-test #trial-return{font-weight:850;color:var(--rust);border-color:#e89f77}
 #trial-panel button,.finish-links button,.day-picker button,#rank-refresh,#retry{min-height:36px;background:white;border:1px solid #b4c7ce;padding:0 10px;border-radius:8px;font-size:13px;color:var(--ink)}
 #trial-panel .trial-start,.finish-links .trial-start,#retry{background:var(--ink);color:white;border-color:var(--ink)}
 .finish-links{margin:13px 0 0}

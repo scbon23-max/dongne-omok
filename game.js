@@ -663,6 +663,10 @@
     ctrl.enter(screen, {
       assetUrl: localAssetUrl,
       canTest: isGunaAdmin(),
+      trial: function (signal) {
+        if (!isGunaAdmin()) throw new Error("account");
+        return foodRequest("food_hunt_trial", {}, signal);
+      },
       play: function (day, cell, signal) {
         return foodRequest("food_hunt_daily", { p_day: day, p_cell: cell }, signal);
       },

@@ -67,13 +67,14 @@ window.FoodHunt = (function () {
       cell.className='tile closed';
       cell.setAttribute('aria-label',label(i));
       cell.onclick=()=>{
-        if(blocked || !$('celebrate').hidden || data?.done || data?.opened.some(c=>c.i===i))return;
+        if(blocked || trialBusy || !$('celebrate').hidden || data?.done || data?.opened.some(c=>c.i===i))return;
         if(!data){
           if(firstTap===null){firstTap=i;cell.classList.add('waiting')}
           $('food-status').textContent='첫 칸을 선택했어요. 연결 중…';
           return;
         }
-        if(practice)return practiceTurn(i);
+        if(trialFailed)return;
+        if(testing || practice)return practiceTurn(i);
         if(pending || busy)return;
         load(i);
       };
@@ -264,35 +265,78 @@ window.FoodHunt = (function () {
       loadRank(null);
     };
 
-    // The owner can replay a fresh local board. Never reset or submit a daily run.
+    // Trial requests return only fresh test layouts. Trial moves never call the daily RPC.
     const trialButtons=[...root.querySelectorAll('.trial-start')];
+    let trialBusy=false, trialFailed=false, lastLayout=null;
     function updateTrial(){
       const allowed=api.canTest===true && !!data && (!practice || testing) && !blocked;
       $('trial-panel').hidden=!allowed;
-      $('trial-return').hidden=!testing;
-      $('trial-label').textContent=testing?'테스트 · 기록 제외':'테스트 전용';
+      $('trial-panel').classList.toggle('is-test',testing);
+      $('trial-return').hidden=!testing && !trialFailed;
+      $('trial-return').disabled=trialBusy;
+      $('trial-label').textContent=trialBusy?'테스트 준비 중…':trialFailed?'테스트 대기':testing?'테스트 · 기록 제외':'공식 모드 · 순위 반영';
       for(const button of trialButtons){
-        button.hidden=!allowed;
-        button.disabled=busy || !!pending;
+        button.hidden=!allowed || trialFailed;
+        button.textContent=testing?'다시 하기':'테스트 시작';
+        button.disabled=trialBusy || busy || !!pending;
       }
     }
-    for(const button of trialButtons)button.onclick=()=>{
-      if(api.canTest!==true || !data || blocked || (practice && !testing) || busy || pending || !$('celebrate').hidden)return;
-      if(!testing)official=data;
-      testing=true;
+    async function beginTrial(){
+      if(api.canTest!==true || !data || blocked || (practice && !testing) ||
+        busy || trialBusy || pending || !$('celebrate').hidden)return;
+      trialBusy=true;
+      trialFailed=false;
       clearTimeout(retryTimer);
       $('popup').close();
-      root.querySelector('.plate').replaceChildren();
-      notice();
-      startPractice();
       screen.scrollTop=0;
-    };
+      notice();
+      updateTrial();
+      const controller=new AbortController();
+      request=controller;
+      const timeout=setTimeout(()=>controller.abort(),6000);
+      try{
+        const reply=await api.trial(controller.signal);
+        if(disposed)return;
+        const layout=reply.layouts?.find(cells=>
+          Array.isArray(cells) && cells.length===3 && new Set(cells).size===3 &&
+          cells.every(i=>Number.isInteger(i) && i>=0 && i<77) &&
+          (!lastLayout || cells.some(i=>!lastLayout.includes(i))));
+        if(!layout)throw new Error('layout');
+        if(!testing)official=data;
+        lastLayout=layout;
+        testing=true;
+        root.querySelector('.plate').replaceChildren();
+        $('share').value='';
+        startPractice(layout);
+      }catch(error){
+        if(disposed)return;
+        trialFailed=true;
+        notice('테스트 연결 실패 · 입력 잠김','다시 시도');
+      }finally{
+        clearTimeout(timeout);
+        request=null;
+        trialBusy=false;
+        if(!disposed)updateTrial();
+      }
+    }
+    for(const button of trialButtons)button.onclick=beginTrial;
     $('trial-return').onclick=()=>{
+      if(trialBusy || !$('celebrate').hidden)return;
+      if(trialFailed && !testing){
+        trialFailed=false;
+        notice();
+        updateTrial();
+        load();
+        return;
+      }
       if(!testing || !official)return;
       testing=false;
+      trialFailed=false;
       const saved=official;
       official=null;
+      root.querySelector('.plate').replaceChildren();
       adopt(saved);
+      screen.scrollTop=0;
       load();
     };
     updateTrial();
@@ -340,9 +384,12 @@ window.FoodHunt = (function () {
     $('celebrate').onclick=dismissPrize;
 
     // A practice board has no account, score submission or shared daily targets.
-    function startPractice(){
-      const deck=Array.from({length:77},(_,i)=>i);
-      practice=Array.from({length:3},()=>deck.splice(Math.floor(Math.random()*deck.length),1)[0]);
+    function startPractice(verifiedLayout){
+      if(verifiedLayout)practice=verifiedLayout.slice();
+      else {
+        const deck=Array.from({length:77},(_,i)=>i);
+        practice=Array.from({length:3},()=>deck.splice(Math.floor(Math.random()*deck.length),1)[0]);
+      }
       data={opened:[],done:false};
       draw();
     }
@@ -382,7 +429,8 @@ window.FoodHunt = (function () {
       retryTimer=setTimeout(resume,Math.min(30000,1200*2**Math.min(failures++,5)));
     }
     async function load(i){
-      if(disposed || busy || blocked || testing)return;
+      if(disposed || busy || blocked || testing || trialBusy)return;
+      trialFailed=false;
       if(!$('celebrate').hidden){scheduleRetry();return;}
       clearTimeout(retryTimer);
       if(Number.isInteger(i))pending={day:data.day,i};
@@ -434,6 +482,7 @@ window.FoodHunt = (function () {
       }
     }
     $('retry').onclick=()=>{
+      if(trialFailed)return beginTrial();
       if(blocked)return leave();
       if(available){
         if(!$('celebrate').hidden)dismissPrize();
@@ -442,12 +491,12 @@ window.FoodHunt = (function () {
       }else load();
     };
     function resume(){
-      if(document.hidden || disposed || blocked || testing)return;
+      if(document.hidden || disposed || blocked || trialBusy || trialFailed)return;
       retryStyle();
       for(const image of root.querySelectorAll('.art:not(.ready) img')){
         if(image.complete && !image.naturalWidth)image.src=spriteURL;
       }
-      if(!available)load();
+      if(!testing && !available)load();
     }
     document.addEventListener('visibilitychange',resume);
     window.addEventListener('online',resume);
