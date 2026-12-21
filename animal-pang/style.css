@@ -78,6 +78,11 @@
   background-position: 49.7% 0.6%;
 }
 #pang-day .p2 {
+  background-image: url("frog.webp");
+  background-size: 100% auto;
+  background-position: center 78%;
+}
+#pang-day.with-reactions :is(.reacting, .celebrating) .p2 {
   background-size: 301.18% auto;
   background-position: 99.1% 4%;
   clip-path: inset(0 0 4% 0);
