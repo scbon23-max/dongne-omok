@@ -8667,3 +8667,8 @@ header.dongne-site-header a.dongne-logo-link img.dongne-logo{display:block;flex:
 @media(max-width:850px){:root{--dongne-header-gutter:22px}}
 @media(max-width:540px){:root{--dongne-logo-width:116px;--dongne-header-height:62px;--dongne-header-gutter:18px}header.dongne-site-header>div.dongne-header-inner{gap:12px}}
 @media(max-width:360px){:root{--dongne-logo-width:110px;--dongne-header-gutter:15px}}
+
+/* Solo game in the existing game picker. Crop the cake from the snack sprite. */
+#create-modal .create-game-option[data-game="food"] .create-game-icon { object-fit: cover; object-position: right center; }
+#create-modal #create-solo-note { color: #465b66; font-size: 14px; text-align: center; word-break: keep-all; margin: 0 0 16px; }
+#foodgame { height: 100dvh; min-height: 0; overflow-y: auto; background: #101126; }

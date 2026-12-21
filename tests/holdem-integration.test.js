@@ -41,7 +41,7 @@ test("Hold'em is an available eight-player controller game", () => {
   assert.equal(definition.controller, "TexasHoldem");
   assert.equal(definition.screenId, "holdemgame");
   assert.match(game, /GameCatalog\.order\.filter\(function \(id\) \{ return id !== "alk_terr"; \}\)/);
-  assert.match(game, /visibleGameIds\(createIds\)\.filter\(canCreateGame\)/);
+  assert.match(game, /visibleGameIds\(createIds\)\.filter\(canSelectGame\)/);
   assert.match(game, /def && def\.createAdminOnly && !me\.isAdmin/);
   assert.doesNotMatch(game, /createAdminOnly && !isGunaAdmin\(\)/);
   assert.match(game, /id === "holdem" \? "assets\/create-room-icons\/holdem\.webp"/);

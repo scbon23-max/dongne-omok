@@ -96,7 +96,7 @@ test("the app shell loads local scripts sequentially with the same revision", ()
   assert.equal(styles[0].href, "styles.css?v=" + encodeURIComponent(version));
   assert.equal(scripts[0].src, "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.111.0");
 
-  while (scripts.length < 23) scripts[scripts.length - 1].onload();
+  while (scripts.length < 24) scripts[scripts.length - 1].onload();
   assert.equal(scripts[1].src, "config.js?v=" + encodeURIComponent(version));
   assert.equal(scripts[5].src, "pro-hint-explain.js?v=" + encodeURIComponent(version));
   assert.equal(scripts[12].src, "holdem-engine.js?v=" + encodeURIComponent(version));
@@ -107,7 +107,8 @@ test("the app shell loads local scripts sequentially with the same revision", ()
   assert.equal(scripts[19].src, "territory-rush.js?v=" + encodeURIComponent(version));
   assert.equal(scripts[20].src, "admin-members.js?v=" + encodeURIComponent(version));
   assert.equal(scripts[21].src, "member-access-watch.js?v=" + encodeURIComponent(version));
-  assert.equal(scripts[22].src, "game.js?v=" + encodeURIComponent(version));
+  assert.equal(scripts[22].src, "food-hunt/game.js?v=" + encodeURIComponent(version));
+  assert.equal(scripts[23].src, "game.js?v=" + encodeURIComponent(version));
 });
 
 test("room entry is not blocked by an HTML and JavaScript build label mismatch", () => {
@@ -378,7 +379,8 @@ test("room creation keeps Hold'em public and joinable from the list", () => {
   assert.match(game, /function canEnterGame\(id\)[\s\S]*id !== "catchmind" \|\| ENABLE_CATCHMIND_ROOMS/);
   assert.doesNotMatch(game, /if \(id === "territory"[^\n]+return false/);
   assert.match(game, /function canCreateGame\(id\)[\s\S]*if \(!canEnterGame\(id\)\) return false[\s\S]*def\.createAdminOnly && !me\.isAdmin/);
-  assert.match(game, /visibleGameIds\(createIds\)\.filter\(canCreateGame\)/);
+  assert.match(game, /visibleGameIds\(createIds\)\.filter\(canSelectGame\)/);
+  assert.match(game, /function canSelectGame\(id\)[\s\S]*def && def\.solo \? !!gameController\(id\) : canCreateGame\(id\)/);
   assert.match(catalog, /territory:\s*\{[\s\S]*createAdminOnly:\s*false/);
   assert.match(catalog, /holdem:\s*\{[\s\S]*createAdminOnly:\s*false[\s\S]*discoverable:\s*true/);
   assert.match(catalog, /holdem_tournament:\s*\{[\s\S]*createAdminOnly:\s*false[\s\S]*discoverable:\s*true/);
@@ -715,4 +717,26 @@ test("CatchMind exposes a self-only reward menu and board-frame picker", () => {
   assert.match(publishFrame, /Net\.track\(myMetaObj\(null\)\)/);
   assert.match(publishFrame, /Net\.trackLobby\(myMetaObj\(lobbyViewingValue\(curRoomId \|\| null, curRoomGame\)\)\)/);
   assert.doesNotMatch(showFrame, /catchSelectedBoardFrameId\s*=/);
+});
+
+test("snack hunt belongs to the game picker only and cannot create a shared room", () => {
+  const context = { window: {} };
+  vm.runInNewContext(gameCatalog, context);
+  const catalog = context.window.GameCatalog;
+  const def = catalog.get("food");
+  assert.equal(catalog.order.filter(id => id === "food").length, 1);
+  assert.equal(def.name, "간식 찾기");
+  assert.equal(def.solo, true);
+  assert.equal(def.discoverable, false);
+  assert.equal(def.rankable, false);
+  assert.ok(index.includes('id="' + def.screenId + '"'));
+  assert.match(index, /data-rules="food"/);
+  const controller = fs.readFileSync(path.join(root, "food-hunt", "game.js"), "utf8");
+  vm.runInNewContext(controller, context);
+  assert.equal(typeof context.window[def.controller].enter, "function");
+  assert.equal(typeof context.window[def.controller].rules, "function");
+  assert.match(game, /return !\(def && def\.solo\) && canSeeGame\(id\)/);
+  assert.match(game, /if \(def && def\.solo\) return startSoloGame\(createGame\)/);
+  assert.doesNotMatch(index + game + controller, /snack-invite|open-daily-food|foodRequested|play=food-hunt|shareURL|window\.parent\.document/);
+  assert.equal(fs.existsSync(path.join(root, "food-hunt", "index.html")), false);
 });

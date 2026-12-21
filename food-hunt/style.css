@@ -1,6 +1,6 @@
 *{box-sizing:border-box}
-:root{color-scheme:dark;--gold:#ffda85;--mint:#91efce;--sub:#bec1de;--line:#43476c}
-body{margin:0;min-height:100svh;background:radial-gradient(ellipse at top,#30274a 0,transparent 480px),#101126;color:#fff7ed;font:14px/1.45 system-ui,"Malgun Gothic",sans-serif;letter-spacing:-.035em}
+:host{color-scheme:dark;--gold:#ffda85;--mint:#91efce;--sub:#bec1de;--line:#43476c}
+.board-wrap{margin:0;min-height:100svh;background:radial-gradient(ellipse at top,#30274a 0,transparent 480px),#101126;color:#fff7ed;font:14px/1.45 system-ui,"Malgun Gothic",sans-serif;letter-spacing:-.035em}
 button,textarea{font:inherit;letter-spacing:inherit;color:inherit}
 button{border:0;background:none;cursor:pointer;touch-action:manipulation;min-height:44px;font-weight:650}
 button:focus-visible{outline:3px solid var(--gold);outline-offset:1px;z-index:2}

@@ -101,12 +101,17 @@
     return !!(window.GameCatalog ? GameCatalog.get(id) : id);
   }
   function canEnterGame(id) {
-    return canSeeGame(id) && (id !== "catchmind" || ENABLE_CATCHMIND_ROOMS);
+    var def = gameDef(id);
+    return !(def && def.solo) && canSeeGame(id) && (id !== "catchmind" || ENABLE_CATCHMIND_ROOMS);
   }
   function canCreateGame(id) {
     if (!canEnterGame(id)) return false;
     var def = gameDef(id);
     return !(def && def.createAdminOnly && !me.isAdmin);
+  }
+  function canSelectGame(id) {
+    var def = gameDef(id);
+    return def && def.solo ? !!gameController(id) : canCreateGame(id);
   }
   function roomIsDiscoverable(id) {
     var def = gameDef(id);
@@ -635,41 +640,40 @@
     box.classList.toggle("hidden", !show);
     if (link) link.href = chromeDownloadUrl();
   }
-  function openDailyFood() {
-    var modal = $("daily-food");
-    if (!modal || modal.open || $("lobby").classList.contains("hidden")) return;
+  function startSoloGame(id) {
+    var def = gameDef(id), ctrl = gameController(id);
+    if (!def || !def.solo || !canSeeGame(id) || !ctrl || !$("lobby") || $("lobby").classList.contains("hidden")) return;
     if (!window.SB || !sessionAuthHash || !me.nick) {
       toast("게임방 계정에 로그인한 뒤 이용해 주세요.");
       return;
     }
-    var frame = document.createElement("iframe");
-    frame.title = "오늘의 간식 찾기";
-    frame.src = "food-hunt/";
-    modal.replaceChildren(frame);
-    modal.showModal();
-    modal.onclose = function () { modal.replaceChildren(); };
-    modal.playFood = async function (day, cell) {
-      if (!modal.open || !sessionAuthHash || !me.nick || $("lobby").classList.contains("hidden"))
-        throw new Error("account");
-      var result = await window.SB.rpc("food_hunt_daily", {
-        p_nick: me.nick, p_hash: sessionAuthHash, p_day: day, p_cell: cell
-      });
-      if (result.error || !result.data) throw new Error("connection");
-      if (result.data.error) throw new Error(result.data.error);
-      return result.data;
-    };
+    var screen = $(def.screenId);
+    $("create-modal").classList.add("hidden");
+    $("lobby").classList.add("hidden");
+    screen.classList.remove("hidden");
+    ctrl.enter(screen, {
+      assetUrl: localAssetUrl,
+      play: async function (day, cell) {
+        if (!sessionAuthHash || !me.nick || screen.classList.contains("hidden")) throw new Error("account");
+        var result = await window.SB.rpc("food_hunt_daily", {
+          p_nick: me.nick, p_hash: sessionAuthHash, p_day: day, p_cell: cell
+        });
+        if (result.error || !result.data) throw new Error("connection");
+        if (result.data.error) throw new Error(result.data.error);
+        return result.data;
+      },
+      leave: function () {
+        screen.classList.add("hidden");
+        $("lobby").classList.remove("hidden");
+        $("create-room-btn").focus();
+      }
+    });
   }
-  var foodRequested = new URLSearchParams(location.search).get("play") === "food-hunt";
-  if ($("open-daily-food")) $("open-daily-food").onclick = openDailyFood;
   function showLobby() {
     if (window.Db && Db.retryGameResults) Db.retryGameResults(me.nick, onGameResultStatus);
     $("entry").classList.add("hidden");
     hideGameScreens();
     $("lobby").classList.remove("hidden");
-    if (foodRequested) {
-      foodRequested = false;
-      openDailyFood();
-    }
     document.body.classList.toggle("is-admin", me.isAdmin);
     updateLobbyChromeWarning();
     prepareCatchPersonalState();
@@ -6076,14 +6080,19 @@
       createIds[catchIndex] = "territory";
       createIds[territoryIndex] = "catchmind";
     }
-    var ids = visibleGameIds(createIds).filter(canCreateGame);
+    var ids = visibleGameIds(createIds).filter(canSelectGame);
     if (ids.indexOf(selected) < 0) selected = ids[0] || "omok";
+    var def = gameDef(selected), solo = !!(def && def.solo);
+    $("create-name-group").classList.toggle("hidden", solo);
+    $("create-solo-note").classList.toggle("hidden", !solo);
+    $("create-confirm").textContent = solo ? "혼자 시작하기" : "방 만들기";
     box.innerHTML = ids.map(function (id) {
       var label = gameName(id);
       var iconSrc = id === "omok" ? "assets/create-room-icons/omok.webp"
         : id === "alk" ? "assets/create-room-icons/alk.webp"
         : id === "catchmind" ? "assets/create-room-icons/catchmind.webp"
         : id === "holdem" ? "assets/create-room-icons/holdem.webp"
+        : id === "food" ? "food-hunt/foods.png"
         : id === "relay" ? "assets/game-icon-relay.svg"
         : "assets/create-room-icons/territory.webp";
       var iconClass = "create-game-icon" + (id === "holdem" ? " holdem" : "");
@@ -7727,6 +7736,8 @@
       createGame = renderCreateGameOptions(option.getAttribute("data-game"));
     });
     $("create-confirm").addEventListener("click", function () {
+      var def = gameDef(createGame);
+      if (def && def.solo) return startSoloGame(createGame);
       var nm = $("create-name").value;
       if (createGame === "alk" && ENABLE_ALK_TERRITORY) {
         if ($("create-room-summary-name")) $("create-room-summary-name").textContent = nm.trim() || (me.nick + "님의 방");

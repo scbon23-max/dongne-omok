@@ -118,6 +118,16 @@ window.GameCatalog = (function () {
       onlineNumId: "holdem-people-count",
       onlineTotalId: null
     },
+    food: {
+      id: "food",
+      family: "food",
+      name: "간식 찾기",
+      rankable: false,
+      solo: true,
+      discoverable: false,
+      controller: "FoodHunt",
+      screenId: "foodgame"
+    },
     holdem_tournament: {
       id: "holdem_tournament",
       family: "holdem",
@@ -180,7 +190,7 @@ window.GameCatalog = (function () {
     }
   };
 
-  var order = ["omok", "alk", "alk_terr", "catchmind", "relay", "territory", "holdem"];
+  var order = ["omok", "alk", "alk_terr", "catchmind", "relay", "territory", "holdem", "food"];
 
   function get(id) {
     return defs[id] || null;

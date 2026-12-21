@@ -34,12 +34,11 @@
 })();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
-<meta name="app-build" content="20261221-daily-food-v1">
-<link rel="stylesheet" href="food-hunt/lobby.css">
+<meta name="app-build" content="20261221-menu-v2">
 <title>동네 운동회 게임방</title>
 <meta property="og:type" content="website">
 <meta property="og:title" content="동네 운동회 게임방">
-<meta property="og:description" content="닉네임 넣고 바로 한 판! 오목·알까기·캐치마인드·이어그리기·땅따먹기·8인 텍사스 홀덤">
+<meta property="og:description" content="닉네임 넣고 바로 한 판! 오목·알까기·캐치마인드·이어그리기·땅따먹기·8인 텍사스 홀덤·간식 찾기">
 <meta property="og:image" content="https://scbon23-max.github.io/dongne-omok/assets/og-games-thumbnail.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -105,14 +104,54 @@
 </script>
 </head>
 <body>
-<dialog id="daily-food" aria-label="오늘의 간식 찾기"></dialog>
+<section id="foodgame" class="screen hidden" aria-label="간식 찾기"></section>
+<template id="food-template">
+<main>
+<header>
+ <button id="back" aria-label="게임방으로 돌아가기">‹ 로비</button>
+ <div><div class="eyebrow">동네운동회 <span>✦</span> <time id="date">오늘</time></div>
+ <h1>오늘의 <em>간식 찾기</em></h1></div>
+ <button class="history" id="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-8m8 8V4m8 16V9"/></svg>내 기록</button>
+</header>
+<div class="menu" aria-label="오늘 찾을 간식">
+ <div><i class="art f0"></i>김밥</div>
+ <div><i class="art f1"></i>치킨</div>
+ <div><i class="art f2"></i>딸기 케이크</div>
+</div>
+<div class="bar"><span>찾은 간식 <b id="found">0 / 3</b></span><span>시도 <b id="tries">0회</b></span><button id="rules">놀이 방법 <span>?</span></button></div>
+<div class="grid" id="grid" role="group" aria-label="가로 7칸 세로 11칸"></div>
+<div id="message" role="status">오늘의 판을 준비하고 있어요.</div>
+<button class="main" id="result" hidden>오늘의 결과 보기</button>
+<button id="retry" hidden>다시 연결</button>
+<footer>하루 한 판 · 시간제한 없음 · 한국 시간 자정에 새 판</footer>
+</main>
+<dialog id="popup" aria-labelledby="title">
+ <div class="row"><h2 id="title"></h2><button id="close" aria-label="닫기">×</button></div>
+ <section id="help" hidden>
+ <p>별이 있는 칸을 눌러 오늘의 간식 세 가지를 찾으세요. 적은 횟수로 찾을수록 좋은 기록이에요.</p>
+ <div class="demo" aria-label="오른쪽으로 두 칸 가면 김밥이 있는 예시"><span>2</span><span>1</span><i class="art f0"></i></div>
+ <p>숫자는 가장 가까운 간식까지의 거리예요. 상하좌우로 한 칸씩 세고 대각선은 두 칸으로 계산해요.</p>
+ <p>간식을 찾으면 남은 간식에 맞춰 숫자가 바뀌어요. 이미 연 칸을 다시 눌러도 횟수가 늘지 않아요.</p>
+ <p>한국 시간 자정까지 같은 게임방 계정으로 이어서 할 수 있어요. 매일 모두 같은 배치로 시작해요.</p>
+ </section>
+ <section id="records" hidden>
+ <div id="metrics"></div><div id="past"></div>
+ <small>게임방 계정의 전체 완주 통계와 최근 10판을 보여 드려요.</small>
+ </section>
+ <section id="finish" hidden>
+ <div class="plate"></div><div id="score"></div>
+ <textarea id="share" rows="4" readonly aria-label="공유할 결과"></textarea>
+ <button class="main" id="copy">카톡용 결과 복사</button>
+ <p id="feedback" role="status"></p>
+ </section>
+</dialog>
+</template>
 
 <!-- 입장 화면 -->
 <section id="entry" class="screen entry-screen">
 <header class="community-game-brand dongne-site-header"><div class="community-game-shell dongne-header-inner"><a class="dongne-logo-link" href="https://dongne-suggestion-box.scbon.chatgpt.site/home" aria-label="동네운동회 메인"><img class="dongne-logo" src="assets/dongne-logo.png" width="610" height="140" alt="동네운동회"></a><a class="community-game-home" href="https://dongne-suggestion-box.scbon.chatgpt.site/home">← 메인으로</a></div></header>
 <div class="community-entry-intro"><p>우리끼리 모여 노는 곳</p><h1>동네운동회<br><span>게임방</span></h1><p>오늘도 같이 한 판 해요!</p></div>
   <div class="entry-box">
-    <div class="snack-invite"><span>오늘의 간식 찾기</span>게임방 계정으로 로그인하면 하루 한 판 즐길 수 있어요.</div>
 <label class="community-entry-label" for="nick">닉네임</label>
     <input id="nick" class="nick-input" type="text" maxlength="12" placeholder="동네운동회 닉네임" autocomplete="off">
     <label class="community-entry-label" for="pw">비밀번호</label>
@@ -131,7 +170,6 @@
 <section id="lobby" class="screen lobby-screen hidden">
 <header class="community-game-brand dongne-site-header"><div class="community-game-shell dongne-header-inner"><a class="dongne-logo-link" href="https://dongne-suggestion-box.scbon.chatgpt.site/home" aria-label="동네운동회 메인"><img class="dongne-logo" src="assets/dongne-logo.png" width="610" height="140" alt="동네운동회"></a><a class="community-game-home" href="https://dongne-suggestion-box.scbon.chatgpt.site/home">← 메인으로</a></div></header>
 <section class="community-lobby-welcome"><div class="community-game-shell"><div><p class="community-game-eyebrow">동네운동회 게임방</p><h1 class="lobby-page-title">운동 끝나고, 한 판?</h1><p>함께 놀 방을 고르거나 새로운 방을 만들어 보세요.</p></div><button id="create-room-btn" class="btn-primary lobby-create">+ 방 만들기</button></div></section>
-  <button id="open-daily-food" type="button"><span>오늘의 간식 찾기<small>혼자서 하루 한 판 · 77칸</small></span><strong>찾으러 가기</strong></button>
   <aside id="lobby-chrome-warning" class="lobby-chrome-warning hidden" aria-live="polite">
     <strong>⚠ Chrome 브라우저 권장</strong>
     <p>현재 브라우저에서는 게임 화면, 사운드, 채팅 입력, 버튼 위치가 불안정할 수 있습니다.<br>원활한 플레이를 위해 반드시 Chrome 브라우저에서 접속해 주세요.</p>
@@ -1274,11 +1312,12 @@
         <div class="setting-group create-game-group">
           <div class="create-game-list" id="create-game"></div>
         </div>
-        <div class="setting-group create-name-group">
+        <div class="setting-group create-name-group" id="create-name-group">
           <label class="setting-title" for="create-name">방 이름</label>
           <input id="create-name" class="create-name-input" type="text" maxlength="16" placeholder="예: 구나의 방" autocomplete="off">
         </div>
       </div>
+      <p id="create-solo-note" class="hidden">혼자 하루 한 판 · 시간제한 없이 이어서 할 수 있어요.</p>
       <button id="create-confirm" class="btn-primary create-confirm">방 만들기</button>
     </div>
 
@@ -1481,6 +1520,7 @@
       <button class="menu-item hidden" data-rules="relay">이어그리기 규칙</button>
       <button class="menu-item admin-only" data-rules="territory">땅따먹기 규칙</button>
       <button class="menu-item" data-rules="holdem">텍사스 홀덤 규칙</button>
+      <button class="menu-item" data-rules="food">간식 찾기 규칙</button>
     </div>
     <div class="modal-body menu-body hidden" id="menu-catch-rewards">
       <button id="menu-catch-rewards-back" class="menu-item menu-back" type="button">← 뒤로</button>
@@ -1881,6 +1921,7 @@
     { src: "territory-rush.js" },
     { src: "admin-members.js" },
     { src: "member-access-watch.js" },
+    { src: "food-hunt/game.js" },
     { src: "game.js" }
   ];
 
