@@ -915,6 +915,88 @@ window.AnimalPang = (() => {
     if (runnerUp) return runnerUp.place + "위보다 " + number(mine.best - runnerUp.best) + "점 앞서요!";
     return number(mine.tries) + "회 도전 · 1위 축하해요!";
   }
+  // One ambient gesture across the whole board. Only the rendered tiles are
+  // sampled, never the daily game's random sequence or its hint engine.
+  function idlePets(field, board, cover, motion, signal, quiet) {
+    const root = field.parentElement;
+    let timer,
+      pet,
+      previous = -1,
+      away = false;
+    const allowed = () =>
+      !signal.aborted &&
+      !away &&
+      !document.hidden &&
+      !motion.matches &&
+      board.isConnected &&
+      !field.hidden &&
+      cover.hidden &&
+      !root.querySelector("dialog[open]");
+    function clearPet() {
+      pet?.classList.remove("idling");
+      pet = null;
+    }
+    function pause() {
+      clearTimeout(timer);
+      timer = null;
+      clearPet();
+    }
+    function schedule() {
+      if (!allowed()) return pause();
+      if (!timer) timer = setTimeout(show, 12000 + Math.random() * 9000);
+    }
+    function show() {
+      timer = null;
+      if (!allowed()) return;
+      if (quiet() && !board.querySelector(".suggest")) {
+        const choices = [...board.querySelectorAll(".tile:not(.gold, .power, .reacting, .aim)")].filter(
+          (tile) => Number(tile.dataset.ball) !== previous,
+        );
+        const tile = choices[Math.floor(Math.random() * choices.length)];
+        if (tile) {
+          previous = Number(tile.dataset.ball);
+          pet = tile.querySelector(".pet");
+          pet.classList.add("idling");
+          // The longest gesture is under 0.8s. Clean up even if CSS animations are blocked.
+          timer = setTimeout(() => {
+            timer = null;
+            clearPet();
+            schedule();
+          }, 800);
+          return;
+        }
+      }
+      schedule();
+    }
+    const observer = new MutationObserver(schedule);
+    for (const node of [field, cover, ...root.querySelectorAll("dialog")])
+      observer.observe(node, { attributes: true, attributeFilter: ["hidden", "open"] });
+    for (const type of ["pointerdown", "keydown", "click"])
+      root.addEventListener(type, clearPet, { capture: true, passive: true, signal });
+    const leave = () => {
+      away = true;
+      pause();
+    };
+    const resume = () => {
+      away = false;
+      schedule();
+    };
+    window.addEventListener("pagehide", leave, { signal });
+    window.addEventListener("blur", leave, { signal });
+    window.addEventListener("pageshow", resume, { signal });
+    window.addEventListener("focus", resume, { signal });
+    document.addEventListener("visibilitychange", schedule, { signal });
+    motion.addEventListener("change", schedule, { signal });
+    signal.addEventListener(
+      "abort",
+      () => {
+        observer.disconnect();
+        pause();
+      },
+      { once: true },
+    );
+    schedule();
+  }
   function enter(screen, api) {
     const host = screen.shadowRoot || screen.attachShadow({ mode: "open" });
     const root = document.createElement("div"),
@@ -1347,7 +1429,8 @@ window.AnimalPang = (() => {
     const names = ["고양이", "토끼", "개구리", "코끼리", "병아리", "판다"];
     $(".result-art").innerHTML = art(0) + art(5) + art(1);
 
-    const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    const reduced = () => motion.matches;
     // Feedback is optional and never part of board generation, scoring or replay.
     const vibration = $("#pd-vibration");
     const vibrationKey = "animal-pang-vibration:" + api.nickname;
@@ -1689,6 +1772,14 @@ window.AnimalPang = (() => {
     const ticket = $(".payoff"),
       replay = $(".score-replay"),
       recent = $(".last-score");
+    idlePets(
+      field,
+      board,
+      cover,
+      motion,
+      lifetime.signal,
+      () => game?.left && !game.fever && !locked && selected < 0 && !press && !armed && ticket.hidden,
+    );
     let lastAward = null,
       ticketTimer,
       leaveAnimation;

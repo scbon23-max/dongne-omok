@@ -88,11 +88,123 @@
 #pang-day .p4 {
   background-size: 316% auto;
   background-position: 49.9% 96%;
-  clip-path: polygon(9% 0, 100% 0, 100% 100%, 0 100%, 0 65%, 3.8% 40%);
+  clip-path: polygon(9% 0, 100% 0, 100% 100%, 1.6% 100%, 1.6% 65%, 3.8% 40%);
 }
 #pang-day .p5 {
   background-size: 303.56% auto;
   background-position: 98.3% 100%;
+}
+/* Cosmetic only. The parent .ball remains free for swaps, hints and falls. */
+@media (prefers-reduced-motion: no-preference) {
+  #pang-day .tile .pet.idling {
+    position: relative;
+  }
+  /* Cat eyelids close over the pupils, leaving the cheeks and smile alone. */
+  #pang-day .p0.idling::before,
+  #pang-day .p0.idling::after {
+    content: "";
+    position: absolute;
+    left: 21.5%;
+    top: 44%;
+    width: 20%;
+    height: 20%;
+    border-radius: 50%;
+    background:
+      radial-gradient(ellipse 51% 64% at 50% 0, transparent 46%, #58250d 55% 93%, transparent 100%)
+        center 73% / 72% 48% no-repeat,
+      linear-gradient(135deg, #ff9e2c 31%, #ffad4c 61%, #ffe6cd 84%);
+    mask-image: radial-gradient(closest-side, black 81%, transparent);
+    animation: cat-blink 250ms ease-in-out both;
+  }
+  #pang-day .p0.idling::after {
+    left: 61.8%;
+    transform: scaleX(-1);
+  }
+  @keyframes cat-blink {
+    0%, 100% { clip-path: inset(0 0 100%); }
+    32%, 61% { clip-path: inset(0); }
+  }
+  /* Split the existing art at the ear/tuft joint for these few frames. */
+  #pang-day :is(.p1, .p4).idling {
+    background-image: none;
+  }
+  #pang-day :is(.p1, .p4).idling::before,
+  #pang-day :is(.p1, .p3, .p4).idling::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: var(--source);
+    background-size: inherit;
+    background-position: inherit;
+    background-repeat: no-repeat;
+  }
+  #pang-day .p1.idling::before {
+    clip-path: polygon(6% 0, 49.5% 0, 49.5% 31%, 40% 34%, 24% 39%, 6% 34%);
+    transform-origin: 35% 34%;
+    animation: bunny-ear 480ms ease-in-out;
+  }
+  #pang-day .p1.idling::after {
+    clip-path: polygon(0 39%, 20% 37%, 30% 32%, 40% 29%, 50% 28%, 50% 0, 100% 0, 100% 100%, 0 100%);
+  }
+  @keyframes bunny-ear {
+    0%, 100% { transform: rotate(0); }
+    32% { transform: rotate(-9deg); }
+    65% { transform: rotate(3deg); }
+  }
+  #pang-day .p2.idling {
+    animation: frog-hop 430ms ease-in-out;
+  }
+  @keyframes frog-hop {
+    0%, 100% { transform: translateY(0); }
+    17%, 76% { transform: translateY(1.4%); }
+    43% { transform: translateY(-4.5%); }
+  }
+  /* The trunk pivots at the bridge of the nose, just above the smile. */
+  #pang-day .p3.idling::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    clip-path: polygon(38% 61%, 43% 58%, 46% 52%, 59% 50%, 61% 61%, 57% 72%, 38% 72%);
+    mask-image: radial-gradient(ellipse 13% 15% at 50% 61%, black 48%, transparent 83%);
+    background:
+      radial-gradient(ellipse 7% 15% at 50% 65%, #77111a 78%, #a42d32 91%, transparent),
+      linear-gradient(#86c9ff 50%, #60acec 75%);
+  }
+  #pang-day .p3.idling::after {
+    clip-path: polygon(
+      46% 45%, 61% 45%, 59% 60%, 57% 65%, 55% 68%, 52% 69.9%, 48% 70.9%, 45% 70.6%,
+      42% 69.5%, 39.5% 67.5%, 38.5% 65%, 39.2% 62.5%, 42% 60.3%, 44% 55%
+    );
+    transform-origin: 52% 48%;
+    animation: trunk-sway 660ms ease-in-out;
+  }
+  @keyframes trunk-sway {
+    0%, 100% { transform: rotate(0); }
+    32% { transform: rotate(8deg); }
+    69% { transform: rotate(-5deg); }
+  }
+  #pang-day .p4.idling::before {
+    clip-path: polygon(31% 0, 71% 0, 70% 17%, 66% 19%, 61% 23%, 41% 24%, 35% 18%, 31% 17%);
+    transform-origin: 51% 20%;
+    animation: chick-tuft 520ms ease-in-out;
+  }
+  #pang-day .p4.idling::after {
+    clip-path: polygon(0 0, 30% 0, 30% 19%, 41% 18%, 58% 18%, 72% 20%, 72% 0, 100% 0, 100% 100%, 0 100%);
+  }
+  @keyframes chick-tuft {
+    0%, 100% { transform: rotate(0); }
+    26% { transform: rotate(10deg); }
+    59% { transform: rotate(-6deg); }
+    81% { transform: rotate(3deg); }
+  }
+  #pang-day .p5.idling {
+    transform-origin: 50% 76%;
+    animation: panda-peek 740ms ease-in-out;
+  }
+  @keyframes panda-peek {
+    0%, 100% { transform: rotate(0); }
+    40%, 55% { transform: rotate(5deg); }
+  }
 }
 #pang-day .mast {
   display: flex;

@@ -363,6 +363,92 @@ async function phone(t, withPowers = false, iphone = false) {
   await game.locator(".with-reactions").waitFor();
   return { page, game, tiles, errors };
 }
+test("Idle gestures animate one ordinary animal at a time, without changing the round", async (t) => {
+  const { page, game, tiles, errors } = await phone(t, true);
+  await game.locator(".return").tap();
+  await page.clock.install();
+  await page.evaluate(() => window.startRound());
+  await game.locator(".with-reactions").waitFor();
+  const idle = game.locator(".idling");
+  const state = () =>
+    game.evaluate((host) => [
+      host.shadowRoot.querySelector(".board").innerHTML,
+      localStorage.getItem("animal-pang-v1:fixture"),
+      window.pulses,
+    ]);
+  const before = await state();
+  const names = ["cat-blink", "bunny-ear", "frog-hop", "trunk-sway", "chick-tuft", "panda-peek"];
+  await page.clock.fastForward(10000);
+  assert.equal(await idle.count(), 0);
+  for (const [species, name] of names.entries()) {
+    // Aim each draw at an eligible tile on this seed, including both edges of the sprite sheet.
+    await game.evaluate((host, species) => {
+      const choices = [...host.shadowRoot.querySelectorAll(".tile:not(.gold, .power)")].filter(
+        (t) => +t.dataset.ball !== species - 1,
+      );
+      const index = choices.findIndex((t) => +t.dataset.ball === species);
+      if (index < 0) throw new Error("Species missing from fixture");
+      Math.random = () => (index + 0.5) / choices.length;
+    }, species);
+    await page.clock.fastForward(21000);
+    assert.equal(await idle.count(), 1);
+    assert.equal(await game.locator(".tile:is(.gold, .power) .idling").count(), 0);
+    const animations = await idle.evaluate((pet) =>
+      [null, "::before", "::after"].map((part) => getComputedStyle(pet, part).animationName),
+    );
+    assert.ok(animations.includes(name), animations.join(", "));
+    await page.clock.fastForward(850);
+    assert.equal(await idle.count(), 0);
+  }
+  assert.deepEqual(await state(), before);
+  await page.clock.fastForward(21000);
+  assert.equal(await idle.count(), 1);
+  await tiles.first().tap();
+  assert.equal(await idle.count(), 0);
+  await page.clock.fastForward(850);
+  const staysStill = async () => {
+    await page.clock.fastForward(21000);
+    assert.equal(await idle.count(), 0);
+  };
+  await staysStill();
+  await game.locator("#pd-hint").tap();
+  await staysStill();
+  await game.locator(".punch").tap();
+  await staysStill();
+  await game.locator(".punch").tap();
+  await game.locator(".guide").tap();
+  await staysStill();
+  await game.locator(".got").tap();
+  await page.clock.fastForward(21000);
+  assert.equal(await idle.count(), 1);
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  assert.equal(await idle.count(), 0);
+  await staysStill();
+  await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+  await page.clock.fastForward(21000);
+  assert.equal(await idle.count(), 1);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await idle.waitFor({ state: "detached" });
+  await staysStill();
+  assert.deepEqual(errors, []);
+});
+test("Idle gestures stay off throughout a resumed fever round", async (t) => {
+  const { page, game, tiles, errors } = await phone(t);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await tiles.nth(22).tap();
+  await tiles.nth(23).tap();
+  await game.locator(".score-replay:enabled").waitFor();
+  await game.locator(".return").tap();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.clock.install();
+  await page.evaluate(() => window.startRound());
+  await game.locator(".fever-heading").waitFor();
+  for (let i = 0; i < 3; i++) {
+    await page.clock.fastForward(21000);
+    assert.equal(await game.locator(".idling").count(), 0);
+  }
+  assert.deepEqual(errors, []);
+});
 test("Short phones keep the board, hint, punch and help within reach in both orientations", async (t) => {
   const { page, game, tiles, errors } = await phone(t);
   await page.emulateMedia({ reducedMotion: "reduce" });
