@@ -44,6 +44,7 @@ window.FoodHunt = (function () {
       clearTimeout(prizeTimer);
       request?.abort();
       cancelRank();
+      clearShare();
       window.removeEventListener("online", resume);
       document.removeEventListener("visibilitychange", resume);
       screen.removeEventListener("keydown", onKey);
@@ -142,6 +143,7 @@ window.FoodHunt = (function () {
         label(last.i)+'에서 가장 가까운 간식까지 '+last.d+'칸';
     }
     function modal(id,title){
+      if(id!=='finish')clearShare();
       ['records','help','finish'].forEach(k=>$(k).hidden=k!==id);
       $('title').textContent=title;
       if(!$('popup').open)$('popup').showModal();
@@ -151,7 +153,7 @@ window.FoodHunt = (function () {
       const n=data.opened.length;
       $('score').textContent=n+'번 만에 완성한 오늘의 간식';
       root.querySelector('.plate').replaceChildren(...hits().map(c=>art(c.food)));
-      $('copy').hidden=$('share').hidden=!!practice;
+      $('club-share').hidden=$('share').hidden=!!practice;
       $('feedback').textContent='';
       $('result-rank').hidden=!!practice;
       if(practice){
@@ -159,17 +161,64 @@ window.FoodHunt = (function () {
         modal('finish',testing?'테스트 성공!':'연습 성공!');
         return;
       }
-      const turns=data.opened.flatMap((m,i)=>m.food!==undefined?[i+1]:[]);
-      $('share').value=['동네운동회 · 오늘의 간식 찾기',data.day+'  /  '+columns+'×'+rows,data.nickname+'님이 '+n+'번 만에 간식 3개 완성!','발견 순서  '+turns.join('회 → ')+'회'].join(String.fromCharCode(10));
-      $('feedback').textContent='';
       modal('finish','오늘의 간식 완성!');
+      $('share').textContent=data.nickname+'님 · '+n+'번 만에 완주';
+      checkShare(false);
     }
-    $('copy').onclick=async()=>{
-      const field=$('share');field.focus();field.select();
-      let ok=false;
-      try{await navigator.clipboard.writeText(field.value);ok=true}catch{try{ok=document.execCommand('copy')}catch{}}
-      $('feedback').textContent=ok?'복사했어요. 카톡에 붙여넣어 주세요.':'선택된 결과를 길게 눌러 복사해 주세요.';
-    };
+    let shareTimer,shareRequest;
+    function clearShare(){
+      clearTimeout(shareTimer);
+      shareRequest?.abort();
+      shareRequest=null;
+    }
+    function shareOpen(){
+      return !disposed && !practice && !testing && data?.done && $('popup').open && !$('finish').hidden;
+    }
+    async function checkShare(send){
+      if(!shareOpen() || (send && $('club-share').disabled))return;
+      clearShare();
+      const day=data.day;
+      const button=$('club-share');
+      button.disabled=true;
+      if(send || !['전송 대기 중','전송 확인 중'].includes(button.textContent))
+        button.textContent=send?'공유 요청 중…':'확인 중…';
+      const ctrl=new AbortController();
+      shareRequest=ctrl;
+      const timeout=setTimeout(()=>ctrl.abort(),9000);
+      try{
+        const info=await api.share(day,send,ctrl.signal);
+        if(ctrl!==shareRequest || !shareOpen() || day!==data.day)return;
+        const states={
+          ready:['운동회 톡방에 공유','동운이가 메인방에만 보내요 · 하루 한 번'],
+          queued:['전송 대기 중','동운이가 요청을 확인하고 있어요.'],
+          claimed:['전송 확인 중','동운이가 요청을 받았어요.'],
+          sent:['✓ 운동회 톡방에 공유 완료',''],
+          expired:['다시 공유 요청','동운이가 요청을 받지 못했어요.'],
+          unknown:['전송 여부 확인 필요','중복 방지를 위해 다시 보내지 않아요. 톡방을 확인해 주세요.']
+        };
+        const state=states[info.status];
+        if(!state || !Number.isInteger(info.place) || info.place<1)throw new Error('connection');
+        $('share').textContent='🍪 오늘의 간식 찾기\n'+data.nickname+'님 · '+info.tries+'번 만에 완주 · 현재 '+(info.tied?'공동 ':'')+info.place+'위';
+        button.textContent=state[0];
+        $('feedback').textContent=state[1];
+        button.disabled=!['ready','expired'].includes(info.status);
+        button.onclick=()=>checkShare(true);
+        if(info.status==='queued'||info.status==='claimed'){
+          shareTimer=setTimeout(()=>checkShare(false),4000);
+        }
+      }catch(error){
+        if(ctrl!==shareRequest || !shareOpen())return;
+        const reason={day:'오늘 완주한 기록만 공유할 수 있어요.',account:'다시 로그인해 주세요.',incomplete:'공식 판을 완주해 주세요.',nickname:'공유할 수 없는 닉네임이에요.'}[error.message];
+        button.disabled=!!reason;
+        button.textContent=reason?'공유 불가':'공유 상태 다시 확인';
+        $('feedback').textContent=reason||'연결을 확인해 주세요. 상태 확인만으로는 메시지를 보내지 않아요.';
+        button.onclick=()=>checkShare(false);
+      }finally{
+        clearTimeout(timeout);
+        if(shareRequest===ctrl)shareRequest=null;
+      }
+    }
+    $('popup').addEventListener('close',()=>{if(!$('popup').open)clearShare()});
     $('result').onclick=finish;
     $('rules').onclick=()=>modal('help','간식 찾는 법');
     $('close').onclick=()=>$('popup').close();
@@ -307,7 +356,7 @@ window.FoodHunt = (function () {
         lastLayout=layout;
         testing=true;
         root.querySelector('.plate').replaceChildren();
-        $('share').value='';
+        $('share').textContent='';
         startPractice(layout);
       }catch(error){
         if(disposed)return;
