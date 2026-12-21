@@ -157,7 +157,7 @@ small{display:block;font-size:12px;color:var(--muted);margin-top:10px}
  @keyframes scatter {0%{opacity:0;transform:scale(.3)}15%,80%{opacity:1}100%{opacity:0;transform:translate(var(--x),var(--y)) rotate(var(--r))}}
 }
 
-/* Five ten-sticker sheets. Shift the image inside the same square used by the original trio. */
+/* Ten stickers per sheet. Shift the image inside the same square used by the original trio. */
 .art img.sheet{width:500%;height:200%;max-width:none;object-fit:fill}
 #open-book{display:inline-flex;align-items:center;gap:4px;min-height:33px;padding:0 9px;border:1.5px solid var(--ink);background:#ffda74;border-radius:10px;color:var(--ink);font-weight:850;font-size:13px;white-space:nowrap}
 #open-book svg{width:16px;height:16px;stroke:currentColor;stroke-width:2;stroke-linejoin:round;fill:none}
