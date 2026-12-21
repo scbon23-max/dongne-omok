@@ -34,7 +34,7 @@
 })();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
-<meta name="app-build" content="20261221-snack-send-v13">
+<meta name="app-build" content="20261221-snack-guide-v14">
 <title>동네 운동회 게임방</title>
 <meta property="og:type" content="website">
 <meta property="og:title" content="동네 운동회 게임방">
@@ -137,9 +137,22 @@
  <div class="row panel-heading"><button id="panel-back" aria-label="결과로 돌아가기" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7"/></svg></button><h2 id="title" tabindex="-1"></h2><button id="close" aria-label="닫기">×</button></div>
  <section id="help" hidden>
  <div class="food-guide">
-  <p>별을 눌러 간식 3개를 찾아요.</p>
-  <div class="steps" aria-label="오른쪽으로 두 칸 가면 발견"><b>2</b>→<b>1</b>→<b>🎁</b></div>
-  <p>숫자는 가장 가까운 간식까지의 칸 수예요.<br>상하좌우로 세고, 간식을 찾으면 거리가 바뀌어요.</p>
+  <p><strong>최대한 적은 시도로 간식 3개를 찾아요!</strong></p>
+  <p>숫자는 아직 못 찾은 간식 중<br>가장 가까운 간식까지의 거리예요.</p>
+  <div class="food-example">
+   <div class="steps" aria-hidden="true">
+    <b>2</b><span>→</span><b class="cake">🍰</b>
+    <span>↓</span><i>✦</i><b>🎁</b>
+   </div>
+   <div class="food-count">
+    <span><strong>출발</strong> 숫자 칸은 0칸</span>
+    <span><strong>1칸</strong> 오른쪽 케이크</span>
+    <span><strong>2칸</strong> 아래 숨은 간식</span>
+   </div>
+  </div>
+  <p>상하좌우로 한 칸씩 세요.<br>대각선은 가로 1칸 + 세로 1칸 = <strong>2칸</strong></p>
+  <p class="food-tip"><strong>이미 찾은 간식 칸도 지나갈 수 있어요.</strong><br>케이크 칸도 다시 누르지 않고 1칸으로 세요.</p>
+  <p>간식을 찾으면 남은 간식에 맞춰 숫자가 바뀌어요.</p>
  </div>
  </section>
  <section id="book" hidden>

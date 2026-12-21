@@ -104,3 +104,16 @@ test("requests settle even if a stalled transport ignores cancellation", async (
   });
   assert.equal(failure.error.message, "account");
 });
+
+test("guide example: count through a found cake, then turn down for the second step", () => {
+  // A1 -> B1 (found cake) -> B2 (hidden snack). The third snack is far away.
+  const play = core.practiceBoard([1, 8, 62], [2, 3, 4]);
+  assert.equal(play(0).opened[0].d, 1);
+  const afterCake = play(1);
+  assert.equal(afterCake.opened[1].food, 2);
+  assert.equal(afterCake.opened[0].d, 2);
+  const next = play(8);
+  assert.equal(next.opened[2].food, 3);
+  assert.equal(next.opened[0].d, 14);
+  assert.equal(next.opened.length, 3);
+});
