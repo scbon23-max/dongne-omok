@@ -143,9 +143,34 @@ test("Menu visibility, account sessions, ranked results and one-click sharing", 
       await page.waitForTimeout(65);
     }
     await step();
+    const sound = field.locator("#pd-sound");
+    const replay = field.locator(".score-replay");
+    const popup = field.locator(".payoff");
+    assert.equal(await sound.getAttribute("aria-pressed"), "true");
+    await sound.tap();
+    assert.equal(await sound.getAttribute("aria-pressed"), "false");
+    assert.equal(await field.locator(".payoff:visible").count(), 1);
+    assert.equal(
+      await field.locator(".pay-points").textContent(),
+      "+" + engine.game.score.toLocaleString("ko-KR") + "점",
+    );
+    assert.match(await field.locator(".pay-detail").textContent(), /보너스 3,000점 포함/);
+    await popup.waitFor({ state: "hidden", timeout: 5200 });
+    await replay.tap();
+    const scores = await field.locator(".pay-list div span:last-child").allTextContents();
+    assert.equal(scores.length, 6);
+    assert.equal(
+      scores.reduce((total, s) => total + Number(s.replace(/\D/g, "")), 0),
+      engine.game.score,
+    );
+    await field.locator(".dismiss").tap();
+    assert.equal(await popup.isVisible(), false);
     await field.locator(".return").tap();
     await menu();
     await launch();
+    assert.equal(await sound.getAttribute("aria-pressed"), "false");
+    await sound.tap();
+    assert.equal(await sound.getAttribute("aria-pressed"), "true");
     assert.equal(await field.locator("#pd-left").textContent(), "19");
     for (let i = 1; i < 20; i++) await step();
     await field.locator(".actions .share:enabled").waitFor();
@@ -272,5 +297,9 @@ test("Power badges, range previews, reaction sprites and guide fit a small phone
   await page.waitForFunction(() => window.sawReaction);
   await page.waitForFunction(() => document.querySelector("main").shadowRoot.querySelector(".beam"));
   await page.waitForFunction(() => !document.querySelector("main").shadowRoot.querySelector(".reacting"));
+  await game.locator(".score-replay:enabled").waitFor({ timeout: 15000 });
+  await page.waitForTimeout(1200);
+  assert.ok(await game.locator(".payoff").isVisible());
+  assert.ok(await game.locator(".payoff").evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
   assert.deepEqual(errors, []);
 });

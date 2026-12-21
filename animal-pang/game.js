@@ -55,6 +55,157 @@ window.AnimalPang = (() => {
     .slice(1)
     .map((s, j) => "<li>" + badge(j + 1) + "<b>" + s.rule + "</b><span>" + s.effect + "</span></li>")
     .join("");
+  // Original short cues, synthesized locally. One context and one output bus per game.
+  function createMix(ctx) {
+    const master = ctx.createGain(),
+      limiter = ctx.createDynamicsCompressor(),
+      bus = ctx.createGain();
+    limiter.threshold.value = -16;
+    limiter.knee.value = 12;
+    limiter.ratio.value = 5;
+    limiter.attack.value = 0.004;
+    limiter.release.value = 0.135;
+    master.gain.value = 0.78;
+    bus.connect(limiter).connect(master).connect(ctx.destination);
+    // One soft, short reflection. No feedback loop or persistent audio sources.
+    const echo = ctx.createDelay(0.3),
+      tail = ctx.createGain(),
+      damp = ctx.createBiquadFilter();
+    echo.delayTime.value = 0.118;
+    tail.gain.value = 0.13;
+    damp.type = "lowpass";
+    damp.frequency.value = 2800;
+    bus.connect(echo).connect(damp).connect(tail).connect(limiter);
+    const air = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.55), ctx.sampleRate);
+    const noise = air.getChannelData(0);
+    for (let i = 0; i < noise.length; i++) noise[i] = Math.random() * 2 - 1;
+
+    function output(node, start, duration, volume, pan, attack = 0.006) {
+      const amp = ctx.createGain();
+      amp.gain.setValueAtTime(0, start);
+      amp.gain.linearRampToValueAtTime(volume, start + attack);
+      amp.gain.exponentialRampToValueAtTime(Math.max(volume * 0.16, 0.0002), start + duration * 0.46);
+      amp.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      if (pan && ctx.createStereoPanner) {
+        const p = ctx.createStereoPanner();
+        p.pan.value = pan;
+        node.connect(amp).connect(p).connect(bus);
+      } else node.connect(amp).connect(bus);
+    }
+    function tone(t, hz, len, level, type = "sine", pan = 0, end = hz) {
+      const osc = ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.setValueAtTime(hz, t);
+      if (end !== hz) osc.frequency.exponentialRampToValueAtTime(end, t + len * 0.68);
+      output(osc, t, len, level, pan);
+      osc.start(t);
+      osc.stop(t + len + 0.012);
+    }
+    function whoosh(t, lo, hi, len, level, pan = 0) {
+      const src = ctx.createBufferSource(),
+        filter = ctx.createBiquadFilter();
+      src.buffer = air;
+      filter.type = "bandpass";
+      filter.Q.value = 0.85;
+      filter.frequency.setValueAtTime(lo, t);
+      filter.frequency.exponentialRampToValueAtTime(hi, t + len * 0.86);
+      src.connect(filter);
+      output(filter, t, len, level, pan, Math.min(0.042, len * 0.18));
+      src.start(t);
+      src.stop(t + len + 0.005);
+    }
+    const notes = [261.63, 329.63, 392, 440, 523.25, 659.25, 784, 880, 1046.5, 1318.51];
+    function bell(t, hz, v, pan = 0, length = 0.38) {
+      tone(t, hz, length, v, "sine", pan);
+      tone(t, hz * 2.008, length * 0.51, v * 0.26, "sine", pan);
+      tone(t, hz * 3.016, 0.074, v * 0.11, "sine", pan);
+    }
+    function riff(t, steps, gap, v, len = 0.39) {
+      steps.forEach((n, i) => bell(t + gap * i, notes[n], v, i % 2 ? 0.22 : -0.22, len));
+    }
+    function hit(t, level) {
+      tone(t, 235, 0.22, level, "sine", 0, 62);
+      tone(t, 450, 0.075, level * 0.33, "triangle", 0, 125);
+      whoosh(t, 1450, 260, 0.125, level * 0.48);
+    }
+    function cue(kind, { combo = 1, pan = 0, large = false, hot = false, coins = 0, power = 0 } = {}) {
+      const t = ctx.currentTime + 0.009;
+      switch (kind) {
+        case "select":
+          tone(t, 470, 0.085, 0.06, "sine", pan, 720);
+          break;
+        case "slide":
+          whoosh(t, 720, 2400, 0.109, 0.072, pan);
+          tone(t, 265, 0.095, 0.048, "sine", pan, 416);
+          break;
+        case "miss":
+          tone(t, 342, 0.15, 0.074, "triangle", 0, 211);
+          tone(t + 0.067, 220, 0.13, 0.052, "sine", 0, 162);
+          break;
+        case "hint":
+          riff(t, [2, 4], 0.069, 0.07);
+          break;
+        case "on":
+          riff(t, [0, 2, 5], 0.064, 0.094);
+          break;
+        case "arm":
+          tone(t, 246, 0.178, 0.102, "triangle", 0, 495);
+          bell(t + 0.092, 784, 0.061);
+          break;
+        case "punch":
+          whoosh(t, 510, 3150, 0.135, 0.14);
+          hit(t + 0.134, 0.25);
+          tone(t + 0.14, 600, 0.13, 0.08, "sine", 0.25, 142);
+          break;
+        case "square":
+          riff(t, [4, 6, 8], 0.065, 0.074);
+          whoosh(t, 920, 3140, 0.24, 0.066, pan);
+          break;
+        case "burst": {
+          const n = Math.min(combo - 1, 6),
+            base = notes[n];
+          // A round bubble attack leads the bell by the length of the animal's reaction.
+          tone(t, base * 0.65, 0.12, 0.086, "sine", pan, base * 1.36);
+          tone(t + 0.046, base * 0.85, 0.12, 0.068, "sine", -pan, base * 1.75);
+          const impact = t + 0.165;
+          if (large || power) hit(impact, 0.181);
+          else tone(impact, 214, 0.14, 0.107, "sine", 0, 95);
+          whoosh(impact, 3600, 850, 0.102, 0.084);
+          bell(impact, notes[n + 1], 0.147, pan);
+          if (combo > 1 || hot) bell(impact + 0.056, notes[n + 3], 0.078, -pan);
+          if (hot) tone(impact, 196, 0.25, 0.078, "triangle");
+          if (coins) riff(impact + 0.101, [7, 9], 0.052, 0.062);
+          if (power === 1 || power === 2) {
+            const sign = power === 1 ? 1 : -1;
+            whoosh(t + 0.085, 460, 4800, 0.31, 0.165, -0.56 * sign);
+            tone(impact, 310, 0.193, 0.088, "sine", 0.56 * sign, 1220);
+          } else if (power === 3) {
+            whoosh(impact, 720, 130, 0.396, 0.23);
+            tone(impact, 116, 0.358, 0.152, "sine", 0, 43);
+          } else if (power === 4) riff(impact, [2, 4, 5, 6, 8], 0.044, 0.073);
+          break;
+        }
+        case "reward":
+          riff(t, [4, 5, 6], 0.072, 0.079);
+          break;
+        case "fever":
+          hit(t, 0.14);
+          riff(t, [0, 2, 3, 4, 6, 8], 0.069, 0.105);
+          tone(t + 0.26, 196, 0.5, 0.102, "triangle");
+          break;
+        case "stage":
+          riff(t, [0, 2, 4, 6, 5, 8], 0.083, 0.111);
+          bell(t + 0.415, 523.25, 0.11, 0, 0.7);
+          break;
+        case "final":
+          riff(t, [0, 1, 2, 4], 0.098, 0.116);
+          riff(t + 0.48, [2, 5, 6, 8], 0.089, 0.111, 0.66);
+          [130.81, 196, 261.63].forEach((f, i) => tone(t + i * 0.28, f, 0.56, 0.091, "triangle"));
+          break;
+      }
+    }
+    return cue;
+  }
   const markup = `<div id="pang-day">
 <div class="mast">
 <button class="return" type="button" aria-label="대기실로 돌아가기">‹ 대기실</button>
@@ -64,7 +215,7 @@ window.AnimalPang = (() => {
 <div class="recordbar"><span class="daily">오늘의 기록</span><button class="ranks" type="button">기록·순위 ›</button></div>
 <div class="dash">
 <div><span>남은 이동</span><b id="pd-left">20</b></div>
-<div><span>점수</span><b id="pd-score">0</b></div>
+<div class="score-cell"><span>점수</span><b id="pd-score">0</b><button type="button" class="score-replay" disabled aria-label="직전 득점 다시 보기" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v6h6M4 11a8 8 0 1 1 2 7M12 8v5l3 1"/></svg></button></div>
 <div><span>최대 콤보</span><b id="pd-combo">0</b></div>
 </div>
 <div class="arena">
@@ -73,10 +224,15 @@ window.AnimalPang = (() => {
 <div class="goal"><span class="coin" aria-hidden="true">✦</span><span class="stage">황금칸 1단계</span><b>0 / 6</b></div>
 <div class="fever"><span>피버</span><div class="gauge" role="progressbar" aria-label="피버 충전" aria-valuemin="0" aria-valuemax="30" aria-valuenow="0"><i></i></div></div>
 </div>
-<div class="court"><div class="board" role="group" aria-label="동물 맞추기 7열 9행"></div><div class="fx" aria-hidden="true"></div></div>
+<div class="court"><div class="board" role="group" aria-label="동물 맞추기 7열 9행"></div><div class="fx" aria-hidden="true"></div><div class="payoff celebrating" hidden>
+  <div class="pay-top"><div class="pay-face"></div><div><span class="pay-name"></span><b class="pay-points"></b></div></div>
+  <div class="pay-detail" hidden></div>
+  <div class="pay-list" hidden></div>
+  <button type="button" class="dismiss" hidden>닫기</button>
+</div></div>
 <div class="cover" hidden><section class="finish" role="dialog" aria-label="한 판 결과">
 <div class="result-art" aria-hidden="true"></div>
-<h3>경기 종료!</h3><strong></strong><p></p><div class="standings" role="status"></div>
+<h3>경기 종료!</h3><strong></strong><p></p><span class="last-score"></span><div class="standings" role="status"></div>
 <div class="actions"><button class="history" type="button">기록·순위</button><button class="share" type="button" disabled>카톡 공유</button></div>
 <button type="button" class="again">한 판 더</button>
 </section></div>
@@ -157,8 +313,6 @@ window.AnimalPang = (() => {
     let locked = false,
       selected = -1,
       press = null,
-      audio = null,
-      enabled = false,
       armed = false;
     let saved = false,
       pending = false,
@@ -175,7 +329,8 @@ window.AnimalPang = (() => {
       clearTimeout(pollTimer);
       lifetime.abort();
       if (dialog.open) dialog.close();
-      if (audio) audio.close().catch(() => {});
+      silence();
+      hideAward();
       host.replaceChildren();
       api.leave();
     };
@@ -484,6 +639,7 @@ window.AnimalPang = (() => {
     document.addEventListener(
       "visibilitychange",
       () => {
+        if (document.hidden) silence();
         if (!document.hidden && valid() && loading.hidden && !locked && !needsNewDay() && failed) syncRun();
       },
       { signal: lifetime.signal },
@@ -516,31 +672,67 @@ window.AnimalPang = (() => {
       if (!el.animate || reduced()) return;
       return el.animate(keys, { duration: time, easing: "ease-out", ...options });
     }
+    const preference = "animal-pang-sound:" + api.nickname;
+    let audio, voice;
+    let enabled = true;
+    try {
+      enabled = localStorage.getItem(preference) !== "off";
+    } catch {}
+    function soundDisplay() {
+      $("#pd-sound").setAttribute("aria-pressed", String(enabled));
+      $("#pd-wave").setAttribute(
+        "d",
+        enabled ? "M16 8Q20 12 16 16M19 5Q26 12 19 19" : "M17 10L22 15M17 15L22 10",
+      );
+    }
+    function silence() {
+      const old = audio;
+      audio = null;
+      voice = null;
+      if (old && old.state !== "closed") old.close().catch(() => {});
+    }
+    function soundFailed() {
+      enabled = false;
+      silence();
+      soundDisplay();
+    }
     function unlockSound() {
-      if (!enabled) return;
+      if (!enabled || closed || document.hidden) return;
       try {
-        audio ??= new (window.AudioContext || window.webkitAudioContext)();
-        if (audio.state === "suspended") audio.resume().catch(() => {});
+        if (!audio) {
+          audio = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
+          voice = createMix(audio);
+        }
+        if (audio.state === "suspended" || audio.state === "interrupted") {
+          const current = audio;
+          current.resume().catch(() => {
+            if (current === audio) soundFailed();
+          });
+        }
       } catch {
-        enabled = false;
+        soundFailed();
       }
     }
-    function ping(freq, after = 0, length = 0.16) {
-      if (!enabled || !audio || closed) return;
-      const a = audio.currentTime + after,
-        o = audio.createOscillator(),
-        g = audio.createGain();
-      o.type = "sine";
-      o.frequency.setValueAtTime(freq * 0.75, a);
-      o.frequency.exponentialRampToValueAtTime(freq, a + 0.035);
-      g.gain.setValueAtTime(0.0001, a);
-      g.gain.exponentialRampToValueAtTime(0.085, a + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0001, a + length);
-      o.connect(g);
-      g.connect(audio.destination);
-      o.start(a);
-      o.stop(a + length + 0.01);
+    function playCue(name, options) {
+      if (!enabled || closed || document.hidden || !voice) return;
+      try {
+        voice(name, options);
+      } catch {
+        soundFailed();
+      }
     }
+    function toggleSound() {
+      enabled = !enabled;
+      if (enabled) {
+        unlockSound();
+        playCue("on");
+      } else silence();
+      try {
+        localStorage.setItem(preference, enabled ? "on" : "off");
+      } catch {}
+      soundDisplay();
+    }
+    soundDisplay();
 
     const help = "밀어서 같은 동물 3마리!";
     const tip = $(".power-tip");
@@ -663,6 +855,10 @@ window.AnimalPang = (() => {
       renderSummary();
     }
     function reset() {
+      hideAward();
+      lastAward = null;
+      recent.textContent = "";
+      replay.disabled = true;
       press = null;
       choose();
       paint(game.b);
@@ -798,53 +994,225 @@ window.AnimalPang = (() => {
           138,
           { delay: 206 },
         );
-        ping(detonations ? 224 : 288, 0.18, 0.2);
       }
-      const f = document.createElement("span");
-      f.className = "flash" + (step.hot ? " boosted" : "");
-      f.textContent =
-        (step.n > 1 ? step.n + "콤보  " : step.shots.length ? "네모팡! " : step.hot ? "×2 " : "") +
-        "+" +
-        num(step.gain);
-      // Offset the score so it does not cover the reactions.
-      const center = ((step.hit.reduce((a, i) => a + y(i) + 0.5, 0) / step.hit.length) * 100) / H;
-      f.style.top = (center < 27 ? center + 18 : center - 6) + "%";
-      fx.append(f);
-      animate(
-        f,
-        [
-          { transform: "translate(-50%,0) scale(.45)", opacity: 0 },
-          { transform: "translate(-50%,-60%) rotate(-5deg) scale(1.08)", offset: 0.25, opacity: 1 },
-          { transform: "translate(-50%,-90%) rotate(-4deg)", offset: 0.72, opacity: 1 },
-          { transform: "translate(-50%,-140%)", opacity: 0 },
-        ],
-        388,
-        { delay: 176, fill: "both" },
-      );
-      setTimeout(() => f.remove(), 570);
     }
-    async function cheer(t, label) {
+    // A turn owns one ticket. Cascades edit it in place instead of racing independent popups.
+    const ticket = $(".payoff"),
+      replay = $(".score-replay"),
+      recent = $(".last-score");
+    let lastAward = null,
+      ticketTimer,
+      leaveAnimation;
+    function hideAward() {
+      clearTimeout(ticketTimer);
+      $(".court")
+        .querySelectorAll(".reward-rays")
+        .forEach((el) => el.remove());
+      ticket.classList.remove("review");
+      if (leaveAnimation) {
+        leaveAnimation.onfinish = null;
+        leaveAnimation.cancel();
+        leaveAnimation = null;
+      }
+      ticket.hidden = true;
+      ticket.querySelectorAll(".confetti").forEach((p) => p.remove());
+      replay.setAttribute("aria-expanded", "false");
+    }
+    function confetti(large) {
       if (reduced()) return;
-      const effect = document.createElement("div");
-      effect.className = "splash";
-      effect.setAttribute("aria-hidden", "true");
-      effect.classList.add("celebrating");
-      effect.innerHTML = art(t) + "<b>" + label + "</b>";
-      fx.append(effect);
-      animate(
-        effect,
-        [
-          { transform: "translate(-50%,-50%) scale(.18) rotate(-14deg)" },
-          { transform: "translate(-50%,-50%) scale(1.1) rotate(4deg)", offset: 0.25 },
-          { transform: "translate(-50%,-50%) scale(1)", offset: 0.77 },
-          { transform: "translate(-50%,-70%) scale(1.15)", opacity: 0 },
-        ],
-        750,
-      );
-      [523, 784, 1047].forEach((v, n) => ping(v, n * 0.07, 0.23));
-      await delay(750);
-      effect.remove();
+      if (large) {
+        const rays = document.createElement("div");
+        rays.className = "reward-rays";
+        rays.style.top = ticket.style.top;
+        ticket.before(rays);
+        const shine = animate(
+          rays,
+          [
+            { opacity: 0, transform: "rotate(-9deg) scale(.42)" },
+            { opacity: 0.83, transform: "rotate(0deg) scale(1)", offset: 0.23 },
+            { opacity: 0, transform: "rotate(15deg) scale(1.13)" },
+          ],
+          1040,
+        );
+        if (shine) shine.onfinish = shine.oncancel = () => rays.remove();
+        else rays.remove();
+      }
+      const count = large ? 20 : 10;
+      for (let i = 0; i < count; i++) {
+        const piece = document.createElement("i"),
+          left = i % 2 === 0;
+        piece.className = "confetti";
+        piece.style.background = ["#ffdf55", "#ffa176", "#fff9e6", "#78f1d6", "#e593ff"][i % 5];
+        piece.style.left = (left ? 8 + ((i * 11) % 32) : 92 - ((i * 11) % 32)) + "%";
+        ticket.append(piece);
+        const dx = (left ? -1 : 1) * (10 + ((i * 17) % 40)),
+          height = 26 + ((i * 37) % 59);
+        const a = animate(
+          piece,
+          [
+            { transform: "translate(0,0) rotate(0deg) scale(.3)", opacity: 0 },
+            {
+              transform: "translate(" + dx * 0.72 + "px,-" + height + "px) rotate(140deg)",
+              opacity: 1,
+              offset: 0.37,
+            },
+            {
+              transform: "translate(" + dx + "px," + (26 + i * 2) + "px) rotate(390deg) scale(.7)",
+              opacity: 0,
+            },
+          ],
+          630 + (i % 4) * 75,
+          { delay: 30 + (i % 3) * 24, fill: "both" },
+        );
+        if (a) a.onfinish = a.oncancel = () => piece.remove();
+        else piece.remove();
+      }
     }
+    function showBreakdown(rows) {
+      const list = $(".pay-list");
+      list.replaceChildren();
+      for (const [i, item] of rows.entries()) {
+        const row = document.createElement("div");
+        for (const text of [i + 1 + "차", item.reason, "+" + num(item.gain) + "점"]) {
+          const cell = document.createElement("span");
+          cell.textContent = text;
+          row.append(cell);
+        }
+        list.append(row);
+      }
+      list.scrollTop = 0;
+    }
+    $(".dismiss").onclick = hideAward;
+    function drawAward(data, final = false, review = false) {
+      const opening = ticket.hidden;
+      const { gain, n, pet, top, hot, stage, bonus, fever, hits, stamp, square, coins, power, created } =
+        data;
+      const big = bonus || fever || n >= 4;
+      const label = [
+        stamp ? "냥펀치" : square ? "네모팡" : power ? skills[power].effect : "",
+        n > 1 ? n + "콤보" : "",
+        hot ? "피버 ×2" : "",
+      ].filter(Boolean);
+      const detail = [];
+      if (bonus) detail.push("황금칸 " + stage + "단계 보너스 " + num(bonus) + "점 포함");
+      else if (coins) detail.push("황금칸 " + coins + "개");
+      if (fever) detail.push("피버 시작! 다음 " + fever + "번은 2배");
+      else if (created) detail.push(skills[created].name + " 특수 동물 탄생");
+      const title = (label.join(" · ") || hits + "마리 팡!") + (n > 1 ? " 합계" : "");
+      ticket.hidden = false;
+      ticket.style.top = (review ? 50 : top) + "%";
+      ticket.classList.toggle("review", review);
+      $(".pay-list").hidden = $(".dismiss").hidden = !review;
+      if (review) showBreakdown(data.rows);
+      ticket.classList.toggle("prize", !!big);
+      ticket.classList.toggle("boosted", !!(hot || fever));
+      $(".pay-face").innerHTML = art(pet);
+      $(".pay-name").textContent = title;
+      $(".pay-points").textContent = "+" + num(gain) + "점";
+      $(".pay-detail").textContent = detail.join("\n");
+      $(".pay-detail").hidden = !detail.length;
+      if (opening) {
+        animate(
+          ticket,
+          [
+            { transform: "scale(.44) rotate(-6deg)", opacity: 0 },
+            { transform: "scale(1.1) rotate(2deg)", opacity: 1, offset: 0.5 },
+            { transform: "scale(.98) rotate(-1deg)", offset: 0.8 },
+            { transform: "scale(1)" },
+          ],
+          285,
+        );
+      }
+      if (!final || review) {
+        animate(
+          $(".pay-points"),
+          [{ transform: "scale(.82)" }, { transform: "scale(1.14)", offset: 0.5 }, { transform: "scale(1)" }],
+          236,
+        );
+        animate(
+          $(".pay-face"),
+          [
+            { transform: "rotate(-11deg) scale(.87)" },
+            { transform: "translateY(-10%) rotate(8deg) scale(1.15)", offset: 0.45 },
+            { transform: "rotate(-4deg)" },
+          ],
+          315,
+        );
+      }
+      if (!final) return;
+      const special = !!(big || hot || n > 1 || stamp || coins || square || power || created);
+      if (!review) {
+        recent.textContent =
+          title + " +" + num(gain) + "점" + (detail.length ? " · " + detail.join(" · ") : "");
+        if (big || created) playCue(fever ? "fever" : bonus ? "stage" : "reward");
+        if (special) confetti(!!big);
+        if (big)
+          animate(
+            ticket,
+            [
+              { transform: "scale(1)" },
+              { transform: "scale(1.095) rotate(-2deg)", offset: 0.4 },
+              { transform: "scale(1)" },
+            ],
+            316,
+          );
+      }
+      replay.setAttribute("aria-expanded", "true");
+      if (review) return;
+      ticketTimer = setTimeout(
+        () => {
+          leaveAnimation = animate(
+            ticket,
+            [{ opacity: 1 }, { transform: "translateY(-10px) scale(.96)", opacity: 0 }],
+            218,
+          );
+          if (leaveAnimation) leaveAnimation.onfinish = hideAward;
+          else hideAward();
+        },
+        special ? 2500 : 1650,
+      );
+    }
+    function collectAward(data, step) {
+      if (!data.n) {
+        const mean = step.hit.reduce((sum, i) => sum + y(i), 0) / step.hit.length;
+        data.top = mean < 4 ? 73 : 26;
+        data.pet = type(Number(tiles[step.hit[0]].dataset.ball));
+      }
+      data.n = step.n;
+      data.gain += step.gain;
+      data.hits += step.hit.length;
+      data.coins += step.coins.length;
+      data.square ||= step.shots.length > 0;
+      data.hot = step.hot;
+      const powers = [...new Set(step.hit.map((i) => skill(Number(tiles[i].dataset.ball))).filter(Boolean))];
+      data.power = Math.max(data.power, ...powers);
+      const causes = [
+        data.stamp && step.n === 1 ? "냥펀치" : "",
+        step.shots.length ? "네모팡" : "",
+        ...powers.map((k) => ["", "가로", "세로", "폭탄", "무지개"][k]),
+        ...[...new Set(step.special)].map((k) => skills[k].name + " 생성"),
+        step.coins.length ? "황금칸 " + step.coins.length + "개" : "",
+      ].filter(Boolean);
+      data.rows.push({ reason: causes.join(" · ") || step.hit.length + "마리", gain: step.gain });
+      if (step.finish) {
+        data.stage = game.stage;
+        data.bonus = data.reward;
+        data.pet = 4;
+      }
+      if (step.special.length) data.created = Math.max(...step.special);
+      return Math.max(0, ...powers);
+    }
+    replay.onclick = () => {
+      if (locked || !lastAward || !game.left || !manual.hidden) return;
+      const toggle = replay.dataset.review === "on" && !ticket.hidden;
+      hideAward();
+      replay.dataset.review = toggle ? "off" : "on";
+      if (!toggle) {
+        drawAward(lastAward, true, true);
+        playCue("select");
+      }
+    };
+
     function sendStars(step) {
       const first = step.hit[0],
         w = board.clientWidth / W;
@@ -888,6 +1256,9 @@ window.AnimalPang = (() => {
         (stamp && game.used)
       )
         return;
+      hideAward();
+      replay.disabled = true;
+      replay.dataset.review = "off";
       locked = true;
       press = null;
       choose();
@@ -904,6 +1275,9 @@ window.AnimalPang = (() => {
       try {
         const turn = play(i, j, stamp);
         if (turn) recordMove(i, j, stamp);
+        const award = { stamp, n: 0, gain: 0, hits: 0, coins: 0, power: 0, reward: turn?.won || 0, rows: [] };
+        const pan = (x(i) / (W - 1) - 0.5) * 0.76;
+        if (!stamp) playCue("slide", { pan });
         if (stamp) {
           punch.disabled = true;
           arm(false);
@@ -926,7 +1300,7 @@ window.AnimalPang = (() => {
             ],
             222,
           );
-          ping(175);
+          playCue("punch");
           await delay(228);
           paw.remove();
         } else {
@@ -950,7 +1324,7 @@ window.AnimalPang = (() => {
           }
           if (!turn) {
             msg.textContent = "다시 해봐요. 횟수는 그대로!";
-            ping(195);
+            playCue("miss");
             return;
           }
           paint(exchange(before, i, j), marks);
@@ -965,7 +1339,7 @@ window.AnimalPang = (() => {
             squares = true;
             if (!reduced()) {
               sendStars(step);
-              ping(920);
+              playCue("square", { pan });
               await delay(288);
             }
           }
@@ -973,11 +1347,19 @@ window.AnimalPang = (() => {
             animate($(".goal"), [{ transform: "scale(1.12)" }, { transform: "scale(1)" }], 255);
           }
           if (step.finish) complete = true;
-          const pitch = 370 * 1.12246 ** Math.min(10, step.n);
-          ping(pitch);
-          ping(pitch * 1.5, 0.055);
-          if (step.n > 1) ping(pitch * 2, 0.11);
+          const power = collectAward(award, step);
+          const last = step.n === turn.steps.length;
+          if (!reduced() || last)
+            playCue("burst", {
+              combo: step.n,
+              pan,
+              large: step.hit.length >= 7,
+              coins: step.coins.length,
+              hot: step.hot,
+              power,
+            });
           burst(step);
+          if (!reduced()) drawAward(award);
           total += step.gain;
           metrics(game.left, total, Math.max(old, step.n), step.gold, step.heat, fever, stage);
           animate($("#pd-score"), [{ transform: "scale(1.15)" }, { transform: "scale(1)" }], 210);
@@ -1018,9 +1400,11 @@ window.AnimalPang = (() => {
         }
         metrics();
         const cnt = turn.steps.length;
-        if (complete) await cheer(4, game.stage + "단계 +" + num(turn.won));
-        if (turn.start && !complete) await cheer(0, "피버! 점수 2배");
-        else if (cnt >= 4 && !complete) await cheer(2, cnt + "콤보 대성공!");
+        award.fever = turn.start ? game.fever : 0;
+        if (award.fever && !complete) award.pet = 0;
+        if (award.created && !game.b.some((v) => skill(v) === award.created)) award.created = 0;
+        lastAward = award;
+        if (valid()) drawAward(award, true);
         msg.textContent = turn.shuffled
           ? "동물을 다시 섞었어요!"
           : game.fever
@@ -1039,8 +1423,9 @@ window.AnimalPang = (() => {
                       ? "황금칸 위에서 터뜨려요!"
                       : help;
         if (!game.left) {
-          await delay(330);
-          [523, 659, 784, 1047].forEach((v, n) => ping(v, n * 0.095, 0.28));
+          await delay(1500);
+          hideAward();
+          playCue("final");
           animate(
             $(".finish"),
             [
@@ -1056,14 +1441,18 @@ window.AnimalPang = (() => {
         metrics();
         result();
         locked = false;
+        replay.disabled = !lastAward || !game.left;
         if (valid() && !game.left) $(".again").focus({ preventScroll: true });
       }
     }
     function tap(i) {
       if (locked || !game.left || !manual.hidden) return;
+      hideAward();
+      unlockSound();
       if (armed) return swap(i, i, true);
       if (selected >= 0 && adjacent(selected, i)) return swap(selected, i);
       choose(selected === i ? -1 : i);
+      if (selected >= 0) playCue("select", { pan: (x(i) / (W - 1) - 0.5) * 0.76 });
       msg.textContent =
         selected === -1
           ? help
@@ -1078,6 +1467,7 @@ window.AnimalPang = (() => {
     board.addEventListener("pointerdown", (e) => {
       const t = target(e);
       if (!t || locked || !game.left || !e.isPrimary || e.button !== 0) return;
+      hideAward();
       press = { i: +t.dataset.at, x: e.clientX, y: e.clientY, id: e.pointerId };
       t.setPointerCapture?.(e.pointerId);
       unlockSound();
@@ -1117,6 +1507,9 @@ window.AnimalPang = (() => {
       if (locked || !game.left) return;
       arm(false);
       choose();
+      hideAward();
+      unlockSound();
+      playCue("hint");
       const move = hint(game.b);
       if (!move) return;
       for (const i of move) {
@@ -1135,16 +1528,7 @@ window.AnimalPang = (() => {
       }
       msg.textContent = "흰 테두리 둘을 바꿔요!";
     };
-    $("#pd-sound").onclick = () => {
-      enabled = !enabled;
-      unlockSound();
-      $("#pd-sound").setAttribute("aria-pressed", String(enabled));
-      $("#pd-wave").setAttribute(
-        "d",
-        enabled ? "M16 8Q20 12 16 16M19 5Q26 12 19 19" : "M17 10L22 15M17 15L22 10",
-      );
-      ping(660);
-    };
+    $("#pd-sound").onclick = toggleSound;
     $(".again").onclick = () => {
       if (locked || game.left) return;
       if (needsNewDay() || pending || sharing) return;
@@ -1157,7 +1541,10 @@ window.AnimalPang = (() => {
     punch.onclick = () => {
       if (locked || !game.left || game.used || !manual.hidden) return;
       choose();
+      hideAward();
+      unlockSound();
       arm(!armed);
+      if (armed) playCue("arm");
       msg.textContent = armed ? "터뜨릴 곳을 눌러요!" : help;
     };
     function showHelp(on) {
@@ -1165,6 +1552,7 @@ window.AnimalPang = (() => {
       choose();
       arm(false);
       press = null;
+      hideAward();
       manual.hidden = !on;
       board.inert = on;
       $(".bottom").inert = on;
