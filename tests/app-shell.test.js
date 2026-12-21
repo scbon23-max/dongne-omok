@@ -96,7 +96,8 @@ test("the app shell loads local scripts sequentially with the same revision", ()
   assert.equal(styles[0].href, "styles.css?v=" + encodeURIComponent(version));
   assert.equal(scripts[0].src, "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.111.0");
 
-  while (scripts.length < 24) scripts[scripts.length - 1].onload();
+  for (let i = scripts.length - 1; i < 24; i++) scripts[i].onload();
+  assert.equal(scripts.length, 25);
   assert.equal(scripts[1].src, "config.js?v=" + encodeURIComponent(version));
   assert.equal(scripts[5].src, "pro-hint-explain.js?v=" + encodeURIComponent(version));
   assert.equal(scripts[12].src, "holdem-engine.js?v=" + encodeURIComponent(version));
@@ -107,8 +108,9 @@ test("the app shell loads local scripts sequentially with the same revision", ()
   assert.equal(scripts[19].src, "territory-rush.js?v=" + encodeURIComponent(version));
   assert.equal(scripts[20].src, "admin-members.js?v=" + encodeURIComponent(version));
   assert.equal(scripts[21].src, "member-access-watch.js?v=" + encodeURIComponent(version));
-  assert.equal(scripts[22].src, "food-hunt/game.js?v=" + encodeURIComponent(version));
-  assert.equal(scripts[23].src, "game.js?v=" + encodeURIComponent(version));
+  assert.equal(scripts[22].src, "food-hunt/core.js?v=" + encodeURIComponent(version));
+  assert.equal(scripts[23].src, "food-hunt/game.js?v=" + encodeURIComponent(version));
+  assert.equal(scripts[24].src, "game.js?v=" + encodeURIComponent(version));
 });
 
 test("room entry is not blocked by an HTML and JavaScript build label mismatch", () => {
@@ -731,12 +733,14 @@ test("snack hunt belongs to the game picker only and cannot create a shared room
   assert.equal(def.rankable, false);
   assert.ok(index.includes('id="' + def.screenId + '"'));
   assert.match(index, /data-rules="food"/);
+  const core = fs.readFileSync(path.join(root, "food-hunt", "core.js"), "utf8");
   const controller = fs.readFileSync(path.join(root, "food-hunt", "game.js"), "utf8");
+  vm.runInNewContext(core, context);
   vm.runInNewContext(controller, context);
   assert.equal(typeof context.window[def.controller].enter, "function");
   assert.equal(typeof context.window[def.controller].rules, "function");
   assert.match(game, /return !\(def && def\.solo\) && canSeeGame\(id\)/);
   assert.match(game, /if \(def && def\.solo\) return startSoloGame\(createGame\)/);
-  assert.doesNotMatch(index + game + controller, /snack-invite|open-daily-food|foodRequested|play=food-hunt|shareURL|window\.parent\.document/);
+  assert.doesNotMatch(index + game + core + controller, /snack-invite|open-daily-food|foodRequested|play=food-hunt|shareURL|window\.parent\.document/);
   assert.equal(fs.existsSync(path.join(root, "food-hunt", "index.html")), false);
 });

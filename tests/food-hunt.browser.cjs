@@ -1,0 +1,246 @@
+"use strict";
+
+// Run with node --test tests/food-hunt.browser.cjs and playwright-core + Chrome.
+// Only local files and synthetic replies. No real RPCs, chat requests or account.
+const { chromium } = require("playwright-core");
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const dir = path.join(__dirname, "..");
+const index = fs.readFileSync(path.join(dir, "index.html"), "utf8");
+const markup = index.match(/<section id="foodgame"[\s\S]*?<\/template>/)[0];
+const scripts = [...index.matchAll(/\{ src: "(food-hunt\/[^"]+\.js)" \}/g)].map((m) => m[1]);
+let browser;
+test.before(async () => {
+  browser = await chromium.launch({ channel: "chrome", headless: true });
+});
+test.after(async () => browser?.close());
+
+async function room(t, finished = false) {
+  const p = await browser.newPage({ viewport: { width: 360, height: 720 } });
+  t.after(() => p.close());
+  p.setDefaultTimeout(3000);
+  await p.route("**/*", (route) => {
+    const u = new URL(route.request().url());
+    if (u.origin === "https://offline.test" && /^\/food-hunt\/[\w.-]+$/.test(u.pathname))
+      return route.fulfill({ path: path.join(dir, u.pathname.slice(1)) });
+    return route.abort();
+  });
+  await p.setContent('<base href="https://offline.test/">' + markup);
+  for (const script of scripts) await p.addScriptTag({ path: path.join(dir, script) });
+  await p.evaluate((done) => {
+    const day = "2026-12-21",
+      nickname = "A";
+    const board = {
+      day,
+      nickname,
+      done,
+      stats: { count: 0, best: null, avg: null },
+      history: [],
+      opened: done ? [53, 63, 72].map((snack, i) => ({ i, food: i, snack })) : []
+    };
+    const calls = [],
+      sends = [];
+    const api = {
+      canTest: true,
+      assetUrl: (file) => file,
+      leave() {},
+      play: async (d, i) => {
+        if (i !== null) {
+          calls.push([d, i]);
+          if (!board.opened.some((c) => c.i === i)) board.opened.push({ i, d: 1 });
+        } else if (window.hold) await new Promise((resolve) => (window.release = resolve));
+        return structuredClone(board);
+      },
+      trial: async () => ({
+        day,
+        layouts: [
+          [7, 15, 22],
+          [0, 8, 16]
+        ]
+      }),
+      collection: async () => ({ items: [{ id: 72, total: 2, best: 1, first_day: day, last_day: day }] }),
+      standings: async () => ({ today: day, day, first: day, people: [] }),
+      share: async (d, send) => {
+        if (send) sends.push(d);
+        return { status: sends.length ? "queued" : "ready", place: 1, tries: 3, tied: true };
+      }
+    };
+    const screen = document.querySelector("#foodgame");
+    Object.assign(window, { board, api, calls, sends, screenNode: screen });
+    window.FoodHunt.enter(screen, api);
+  }, finished);
+  await p.waitForFunction(() => !screenNode.shadowRoot.getElementById("open-book").disabled);
+  return p;
+}
+test("one tap during a passive refresh survives, rapid extra taps do not", async (t) => {
+  const p = await room(t);
+  await p.evaluate(() => {
+    window.hold = true;
+    dispatchEvent(new Event("online"));
+    const tiles = screenNode.shadowRoot.querySelectorAll(".tile");
+    tiles[0].click();
+    tiles[1].click();
+    release();
+  });
+  await p.locator("#tries").filter({ hasText: "1회" }).waitFor();
+  assert.deepEqual(await p.evaluate(() => calls), [["2026-12-21", 0]]);
+});
+test("an old tap cannot spend a turn after a midnight refresh", async (t) => {
+  const p = await room(t);
+  await p.evaluate(() => {
+    window.hold = true;
+    dispatchEvent(new Event("online"));
+    screenNode.shadowRoot.querySelector(".tile").click();
+    board.day = "2026-12-22";
+    release();
+  });
+  await p.locator("#date").filter({ hasText: "22일" }).waitFor();
+  assert.deepEqual(await p.evaluate(() => calls), []);
+});
+test("a same-day reset closes the old result and invalidates share state", async (t) => {
+  const p = await room(t, true);
+  await p.click("#result");
+  await p.evaluate(() => {
+    board.done = false;
+    board.opened = [];
+    dispatchEvent(new Event("online"));
+  });
+  await p.locator("#result").waitFor({ state: "hidden" });
+  assert.equal(await p.isVisible("#popup"), false);
+  assert.deepEqual(await p.evaluate(() => sends), []);
+});
+test("preview never sends, repeated share taps enqueue once, trial is isolated", async (t) => {
+  const p = await room(t, true);
+  await p.click("#result");
+  assert.deepEqual(await p.evaluate(() => sends), []);
+  await p.evaluate(() => {
+    const button = screenNode.shadowRoot.getElementById("club-share");
+    button.click();
+    button.click();
+  });
+  assert.deepEqual(await p.evaluate(() => sends), ["2026-12-21"]);
+  await p.click("#finish .trial-start");
+  for (const i of [7, 15, 22]) {
+    await p.locator(".tile").nth(i).click();
+    await p.click("#celebrate");
+  }
+  assert.equal(await p.isVisible("#club-share"), false);
+  assert.equal(await p.isVisible("#result-book"), false);
+  assert.deepEqual(await p.evaluate(() => calls), []);
+  await p.click("#close");
+  await p.click("#trial-return");
+  await p.locator("#result").waitFor();
+  assert.equal(await p.locator(".tile.hit").count(), 3);
+});
+test("collection shows all 73 stickers and filters, with no missing images", async (t) => {
+  const p = await room(t);
+  await p.click("#open-book");
+  await p.waitForFunction(() => screenNode.shadowRoot.querySelectorAll(".sticker .art.ready").length === 73);
+  assert.equal(await p.locator(".locked").count(), 72);
+  await p.click("#book-owned");
+  assert.equal(await p.locator(".sticker:visible").count(), 1);
+  await p.click(".sticker:visible");
+  assert.equal(await p.textContent("#book-name"), "쌍쌍바");
+  assert.equal(await p.textContent("#book-times"), "2회 발견");
+});
+test("slow rank replies cannot overwrite a newer date", async (t) => {
+  const p = await room(t);
+  await p.evaluate(() => {
+    api.standings = (day) =>
+      day
+        ? Promise.resolve({ today: board.day, day, first: day, people: [] })
+        : new Promise(
+            (resolve) =>
+              (window.release = () =>
+                resolve({ today: board.day, day: board.day, first: board.day, people: [] }))
+          );
+  });
+  await p.click("#history");
+  await p.locator("#rank-day").fill("2026-12-20");
+  await p.evaluate(() => release());
+  assert.equal(await p.inputValue("#rank-day"), "2026-12-20");
+});
+test("an explicit share survives closing and reopening, a status retry never sends", async (t) => {
+  const p = await room(t, true);
+  await p.evaluate(() => {
+    window.reads = 0;
+    api.share = async (day, send, signal) => {
+      if (!send && ++reads === 1) throw Error("network");
+      if (send) {
+        sends.push(day);
+        window.writeSignal = signal;
+        await new Promise((resolve) => (window.release = resolve));
+      }
+      return { status: sends.length ? "sent" : "ready", tries: 3, place: 1 };
+    };
+  });
+  await p.click("#result");
+  await p.getByText("공유 상태 다시 확인").click();
+  assert.deepEqual(await p.evaluate(() => sends), []);
+  await p.click("#club-share");
+  await p.click("#close");
+  await p.click("#result");
+  assert.equal(await p.evaluate(() => writeSignal.aborted), false);
+  await p.evaluate(() => release());
+  await p.getByText(/공유 완료/).waitFor();
+  assert.equal(await p.evaluate(() => sends.length), 1);
+});
+test("lost move acknowledgement retries the same cell and does not add a turn", async (t) => {
+  const p = await room(t);
+  await p.evaluate(() => {
+    const move = api.play;
+    api.play = async (...args) => {
+      const saved = await move(...args);
+      if (calls.length === 1) throw new Error("lost reply");
+      return saved;
+    };
+  });
+  await p.locator(".tile").nth(10).click();
+  await p.locator(".tile").nth(11).click();
+  await p.evaluate(() => dispatchEvent(new Event("online")));
+  await p.locator("#tries").filter({ hasText: "1회" }).waitFor();
+  assert.deepEqual(await p.evaluate(() => calls), [
+    ["2026-12-21", 10],
+    ["2026-12-21", 10]
+  ]);
+  assert.equal(await p.locator(".tile.waiting").count(), 0);
+});
+test("offline practice does not leak moves or replace ongoing play on reconnect", async (t) => {
+  const p = await room(t);
+  await p.click("#back");
+  await p.evaluate(() => {
+    const online = api.play;
+    api.play = async () => {
+      throw new Error("offline");
+    };
+    window.FoodHunt.enter(screenNode, api);
+    api.play = online;
+  });
+  await p.locator("#date").filter({ hasText: "연습판" }).waitFor();
+  await p.locator(".tile").nth(0).click();
+  await p.evaluate(() => {
+    const prize = screenNode.shadowRoot.getElementById("celebrate");
+    if (!prize.hidden) prize.click();
+    dispatchEvent(new Event("online"));
+  });
+  await p.getByText("오늘의 판으로").waitFor();
+  assert.equal(await p.textContent("#tries"), "1회");
+  await p.click("#retry");
+  await p.locator("#tries").filter({ hasText: "0회" }).waitFor();
+  assert.deepEqual(await p.evaluate(() => calls), []);
+});
+test("a failed trial cannot accidentally play the official board", async (t) => {
+  const p = await room(t);
+  await p.evaluate(() => {
+    api.trial = async () => ({ layouts: [[0, 1, 63]] });
+  });
+  await p.click("#trial-panel .trial-start");
+  await p.getByText(/입력 잠김/).waitFor();
+  await p.locator(".tile").nth(7).click();
+  assert.deepEqual(await p.evaluate(() => calls), []);
+  await p.click("#trial-return");
+  await p.locator(".tile").nth(7).click();
+  assert.equal(await p.evaluate(() => calls.length), 1);
+});
