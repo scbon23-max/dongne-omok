@@ -654,7 +654,30 @@
     async function foodRequest(name, params, signal) {
       if (!sessionAuthHash || !me.nick || screen.classList.contains("hidden")) throw new Error("account");
       if (!window.SB) throw new Error("connection");
-      var request = window.SB.rpc(name, Object.assign({ p_nick: me.nick, p_hash: sessionAuthHash }, params));
+      var body = Object.assign({ p_nick: me.nick, p_hash: sessionAuthHash }, params);
+      var config = window.OMOK_CONFIG;
+      // Start the write in the click handler itself, before the first await. Use the
+      // same endpoint and headers for the preview, so CORS is already negotiated.
+      // Only an explicit send outlives the page. Never replay a send on unload.
+      if (name === "food_hunt_share" && config && config.SUPABASE_URL && config.SUPABASE_ANON_KEY && window.fetch) {
+        var sending = body.p_send === true;
+        var response = await window.fetch(new URL("/rest/v1/rpc/food_hunt_share", config.SUPABASE_URL), {
+          method: "POST",
+          headers: { apikey: config.SUPABASE_ANON_KEY, "Content-Type": "application/json" },
+          credentials: "omit",
+          redirect: "error",
+          referrerPolicy: "no-referrer",
+          keepalive: sending,
+          signal: sending ? undefined : signal,
+          body: JSON.stringify(body)
+        });
+        if (!response.ok) throw new Error("connection");
+        var receipt = await response.json();
+        if (!receipt) throw new Error("connection");
+        if (receipt.error) throw new Error(receipt.error);
+        return receipt;
+      }
+      var request = window.SB.rpc(name, body);
       var result = await (request.abortSignal ? request.abortSignal(signal) : request);
       if (result.error || !result.data) throw new Error("connection");
       if (result.data.error) throw new Error(result.data.error);

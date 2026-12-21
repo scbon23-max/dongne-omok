@@ -308,3 +308,135 @@ test("result, share preview, album filters and personal records never send on na
   assert(await p.isVisible("#score"));
   assert.deepEqual(await p.evaluate(() => sends), []);
 });
+
+// The receiver is only a loopback test double for POST/OPTIONS. No page, account,
+// external request or live chat message. A slow preflight forces delivery after close.
+test("one click survives immediate tab close, including a slow cross-origin preflight", async (t) => {
+  const http = require("node:http");
+  const received = [];
+  let origin;
+  let finish,
+    closed = false,
+    release;
+  const arrival = new Promise((resolve) => {
+    finish = resolve;
+  });
+  const closedTab = new Promise((resolve) => {
+    release = resolve;
+  });
+  const receiver = http.createServer(async (req, res) => {
+    if (req.url === "/" && req.method === "GET") {
+      res.writeHead(200, { "Content-Type": "text/html" }).end("<!doctype html>");
+      return;
+    }
+    if (req.url !== "/rest/v1/rpc/food_hunt_share" || (req.headers.apikey && req.headers.apikey !== "fake")) {
+      res.writeHead(404).end();
+      return;
+    }
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "apikey, content-type");
+    res.setHeader("Access-Control-Max-Age", "0");
+    if (req.method === "OPTIONS") {
+      if (received.length) await closedTab;
+      res.writeHead(204).end();
+      return;
+    }
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    const args = JSON.parse(body);
+    received.push({ args, closed });
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ status: args.p_send ? "queued" : "ready", tries: 3, place: 1, tied: false }));
+    if (args.p_send) finish();
+  });
+  await new Promise((resolve) => receiver.listen(0, "127.0.0.1", resolve));
+  const context = await browser.newContext();
+  t.after(async () => {
+    release();
+    await context.close();
+    receiver.closeAllConnections();
+    receiver.close();
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(4500);
+  const url = "http://127.0.0.1:" + receiver.address().port;
+  origin = "http://localhost:" + receiver.address().port;
+  const pageHTML = index
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
+    .replace(/<link\b[^>]*>|<img\b[^>]*>/gi, "");
+  await page.route("**/*", (r) => {
+    const u = new URL(r.request().url());
+    if (u.origin !== origin) return r.abort();
+    if (u.pathname === "/") return r.continue();
+    if (/^\/food-hunt\/[\w.-]+$/.test(u.pathname))
+      return r.fulfill({ path: path.join(dir, u.pathname.slice(1)) });
+    return r.abort();
+  });
+  await page.goto(origin);
+  await page.setContent(pageHTML);
+  await page.evaluate((url) => {
+    localStorage.setItem("omok_auth", JSON.stringify({ nick: "A", h: "fixture" }));
+    window.OMOK_CONFIG = { SUPABASE_URL: url, SUPABASE_ANON_KEY: "fake" };
+    window.Db = {
+      loginHash: async () => ({ ok: true, account: { is_admin: false } }),
+      ensureAdmin: async () => {}
+    };
+    window.SB = {
+      rpc: async (name) => {
+        if (name !== "food_hunt_daily") throw Error("unexpected RPC");
+        return {
+          data: {
+            day: "2026-12-21",
+            nickname: "A",
+            done: true,
+            opened: [0, 1, 2].map((i) => ({ i, food: i })),
+            stats: { count: 1, best: 3, avg: 3 },
+            history: []
+          }
+        };
+      }
+    };
+  }, url);
+  for (const file of ["renju.js", "game-catalog.js", ...scripts, "game.js"])
+    await page.addScriptTag({ path: path.join(dir, file) });
+  await page.evaluate(() => {
+    document.querySelector("#create-room-btn").click();
+    document.querySelector('#create-game [data-game="food"]').click();
+    document.querySelector("#create-confirm").click();
+  });
+  await page.waitForFunction(
+    () => !document.querySelector("#foodgame").shadowRoot.getElementById("result").hidden
+  );
+  await page.evaluate(() =>
+    Promise.all(
+      [...document.querySelector("#foodgame").shadowRoot.querySelectorAll("img")].map((img) => img.decode())
+    )
+  );
+  // Do not route the browser's actual network request through Playwright.
+  await page.unrouteAll({ behavior: "wait" });
+  await page.evaluate(() => document.querySelector("#foodgame").shadowRoot.getElementById("result").click());
+  await page.waitForFunction(
+    () =>
+      document.querySelector("#foodgame").shadowRoot.getElementById("club-share").textContent ===
+      "운동회 톡방에 공유"
+  );
+  assert.deepEqual(
+    received.map((r) => r.args.p_send),
+    [false]
+  );
+  await page.evaluate(() => {
+    const b = document.querySelector("#foodgame").shadowRoot.getElementById("club-share");
+    b.click();
+    b.click();
+  });
+  await page.close();
+  closed = true;
+  release();
+  const timeout = setTimeout(finish, 4000);
+  await arrival;
+  clearTimeout(timeout);
+  assert.deepEqual(received.slice(1), [
+    { closed: true, args: { p_nick: "A", p_hash: "fixture", p_day: "2026-12-21", p_send: true } }
+  ]);
+});
