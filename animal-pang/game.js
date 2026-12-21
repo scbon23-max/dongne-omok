@@ -52,6 +52,8 @@ window.AnimalPang = (() => {
   const skillHint = (k) =>
     k === 4 ? "옆 동물과 바꾸면 그 동물이 모두 터져요" : "같이 맞추면 " + skills[k].effect + "이 터져요";
   const art = (t) => '<i class="pet p' + t + '"></i>';
+  const squareStar =
+    '<svg class="square-star" viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path fill="#ffce41" stroke="#fffce0" stroke-width="2" stroke-linejoin="round" d="M16 2L20 11L30 12L23 19L25 29L16 24L7 29L9 19L2 12L12 11Z"/></svg>';
   // These examples use the actual sprites and badges, without touching the playable board.
   function guidePages(hint, paw) {
     const arrow =
@@ -60,7 +62,11 @@ window.AnimalPang = (() => {
       <circle cx="18" cy="16" r="13" fill="#ffcd49" stroke="#fff8ef" stroke-width="3"/>
       <path d="M12 38V16a6 6 0 0 1 12 0v12a6 6 0 0 1 11 2c3-4 10-2 10 3 6-3 11 1 11 7v6q0 10-8 17H22L4 44c-5-7 1-13 8-6Z" fill="#fff" stroke="#0e2a3a" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
       <path d="M24 28v7m11-5v7m10-4v7" stroke="#0e2a3a" stroke-width="3" stroke-linecap="round"/></svg>`;
-    function grid(cols, pets, { hit = [], gold = [], pick = [], power, point, slide = false } = {}) {
+    function grid(
+      cols,
+      pets,
+      { hit = [], gold = [], pick = [], power, point, slide = false, overlay = "" } = {},
+    ) {
       const cells = pets.map((pet, i) => {
         const classes = [
           "sample-cell",
@@ -71,7 +77,7 @@ window.AnimalPang = (() => {
         ];
         return `<span class="${classes.filter(Boolean).join(" ")}">${art(pet)}${power?.[0] === i ? badge(power[1]) : ""}${point === i ? finger : ""}${slide && point === i ? arrow : ""}</span>`;
       });
-      return `<div class="sample-grid${slide ? " swipe-up" : ""}" style="--cols:${cols};--ratio:${(cols * cols) / pets.length}">${cells.join("")}</div>`;
+      return `<div class="sample-grid${slide ? " swipe-up" : ""}" style="--cols:${cols};--ratio:${(cols * cols) / pets.length}">${cells.join("")}${overlay}</div>`;
     }
     const pair = (a, b, type = "") =>
       `<div class="lesson-pair ${type}"><div>${a}</div>${arrow}<div>${b}</div></div>`;
@@ -80,6 +86,10 @@ window.AnimalPang = (() => {
       `<section class="example"><p>${caption}</p><div class="diagram" role="img" aria-label="${description}">${picture}</div>${detail ? "<p>" + detail + "</p>" : ""}</section>`;
     const allNine = [0, 1, 2, 3, 4, 5, 6, 7, 8];
     const nine = [0, 2, 1, 4, 5, 3, 1, 0, 4];
+    const flights = `<span class="star-paths" aria-hidden="true">
+      <svg viewBox="0 0 500 300" fill="none" stroke="#fff2a6" stroke-width="6" stroke-linecap="round" stroke-dasharray="4 15">
+        <path d="M100 100Q250 0 450 50M100 100Q255 100 350 250"/>
+      </svg>${squareStar}${squareStar}</span>`;
     return [
       {
         title: "같은 동물 <em>3마리</em> 맞추기",
@@ -94,6 +104,29 @@ window.AnimalPang = (() => {
             "가로나 세로로 한 줄이면 <b>팡!</b>",
             grid(3, [0, 0, 0, 4, 1, 2], { hit: [0, 1, 2] }),
             "윗줄에 고양이 세 마리가 나란히 모여 터져요.",
+          ),
+        ],
+      },
+      {
+        title: "<em>네모팡</em>으로 2칸 더!",
+        examples: [
+          example(
+            "같은 동물 <b>4마리</b>를 <b>2×2</b>로 맞춰요",
+            pair(
+              grid(3, [0, 0, 1, 0, 2, 4, 5, 0, 3], { pick: [4, 7], point: 7, slide: true }),
+              grid(3, [0, 0, 1, 0, 0, 4, 5, 2, 3], { hit: [0, 1, 3, 4] }),
+            ),
+            "아래 고양이를 위로 밀면 왼쪽 위에 고양이 네 마리가 네모를 만들어요.",
+          ),
+          example(
+            "<b>별 2개</b>가 날아가 한 칸씩 터뜨려요",
+            grid(5, [0, 0, 1, 3, 4, 0, 0, 4, 5, 3, 5, 2, 3, 2, 1], {
+              hit: [0, 1, 5, 6],
+              gold: [4, 13],
+              overlay: flights,
+            }),
+            "네모에서 별 두 개가 날아가 서로 다른 황금칸을 하나씩 터뜨려요.",
+            "<b>황금칸</b> 먼저, 없으면 무작위로!",
           ),
         ],
       },
@@ -125,11 +158,6 @@ window.AnimalPang = (() => {
             "<b>황금칸 6개</b>를 터뜨리면 보너스!",
             grid(6, [0, 1, 2, 3, 4, 5], { gold: [0, 1, 2, 3, 4, 5] }),
             "금색 바탕 위의 동물을 터뜨리면 황금칸이 깨져요.",
-          ),
-          example(
-            "<b>네모</b>로 맞추면 황금칸부터 <b>2칸 더!</b>",
-            pair(grid(2, [2, 2, 2, 2]), grid(2, [0, 1], { gold: [0, 1] })),
-            "같은 동물 네 마리로 작은 네모를 만들면 두 칸이 더 터져요. 황금칸이 먼저 터져요.",
           ),
           example(
             "<b>30마리</b>를 터뜨리면 피버!",
@@ -1902,11 +1930,11 @@ window.AnimalPang = (() => {
     $(".dismiss").onclick = hideAward;
     function drawAward(data, final = false, review = false) {
       const opening = ticket.hidden;
-      const { gain, n, pet, top, hot, stage, bonus, fever, hits, stamp, square, coins, power, created } =
-        data;
+      const { gain, n, pet, top, hot, stage, bonus, fever, hits, stamp, stars, coins, power, created } = data;
       const big = bonus || fever || n >= 4;
       const label = [
-        stamp ? "냥펀치" : square ? "네모팡" : power ? skills[power].effect : "",
+        stamp ? "냥펀치" : "",
+        stars ? squareLabel(stars) : !stamp && power ? skills[power].effect : "",
         n > 1 ? n + "콤보" : "",
         hot ? "피버 ×2" : "",
       ].filter(Boolean);
@@ -1960,7 +1988,7 @@ window.AnimalPang = (() => {
         );
       }
       if (!final) return;
-      const special = !!(big || hot || n > 1 || stamp || coins || square || power || created);
+      const special = !!(big || hot || n > 1 || stamp || coins || stars || power || created);
       if (!review) {
         recent.textContent =
           title + " +" + number(gain) + "점" + (detail.length ? " · " + detail.join(" · ") : "");
@@ -1991,6 +2019,9 @@ window.AnimalPang = (() => {
         else hideAward();
       }, duration - fade);
     }
+    function squareLabel(count) {
+      return "네모팡 +" + count + "칸";
+    }
     function collectAward(data, step) {
       if (!data.n) {
         const mean = step.hit.reduce((sum, i) => sum + y(i), 0) / step.hit.length;
@@ -2001,13 +2032,13 @@ window.AnimalPang = (() => {
       data.gain += step.gain;
       data.hits += step.hit.length;
       data.coins += step.coins.length;
-      data.square ||= step.shots.length > 0;
+      data.stars += step.shots.length;
       data.hot = step.hot;
       const powers = [...new Set(step.hit.map((i) => skill(Number(tiles[i].dataset.ball))).filter(Boolean))];
       data.power = Math.max(data.power, ...powers);
       const causes = [
         data.stamp && step.n === 1 ? "냥펀치" : "",
-        step.shots.length ? "네모팡" : "",
+        step.shots.length ? squareLabel(step.shots.length) : "",
         ...powers.map((k) => ["", "가로", "세로", "폭탄", "무지개"][k]),
         ...[...new Set(step.special)].map((k) => skills[k].name + " 생성"),
         step.coins.length ? "황금칸 " + step.coins.length + "개" : "",
@@ -2038,8 +2069,7 @@ window.AnimalPang = (() => {
       for (const i of step.shots) {
         const p = document.createElement("span");
         p.className = "spark";
-        p.innerHTML =
-          '<svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path fill="#ffce41" stroke="#fffce0" stroke-width="2" stroke-linejoin="round" d="M16 2L20 11L30 12L23 19L25 29L16 24L7 29L9 19L2 12L12 11Z"/></svg>';
+        p.innerHTML = squareStar;
         p.style.cssText =
           "top:" +
           ((y(first) + 0.5) * 100) / H +
@@ -2194,7 +2224,7 @@ window.AnimalPang = (() => {
         return game.stage === 3 ? "세 단계 모두 성공!" : "황금칸 " + (game.stage + 1) + "단계 시작!";
       if (award.created) return skills[award.created].name + " 탄생! 눌러 보세요";
       if (award.n > 1) return award.n + "콤보! +" + number(award.gain) + "점";
-      if (award.square) return "네모팡! 두 칸 추가!";
+      if (award.stars) return "별 " + award.stars + "개가 한 칸씩 팡!";
       return game.gold.length ? "황금칸 위에서 터뜨려요!" : help;
     }
     function announceTurn(award, turn) {
@@ -2272,6 +2302,7 @@ window.AnimalPang = (() => {
           n: 0,
           gain: 0,
           hits: 0,
+          stars: 0,
           coins: 0,
           power: 0,
           reward: turn.won,

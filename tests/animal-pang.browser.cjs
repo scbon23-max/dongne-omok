@@ -209,6 +209,12 @@ test("Menu visibility, account sessions, ranked results and one-click sharing", 
     await replay.tap();
     const scores = await field.locator(".pay-list div span:last-child").allTextContents();
     assert.equal(scores.length, 6);
+    assert.match(await field.locator(".pay-name").textContent(), /네모팡 \+12칸/);
+    const causes = await field.locator(".pay-list div span:nth-child(2)").allTextContents();
+    assert.deepEqual(
+      causes.map((s) => Number(s.match(/네모팡 \+(\d+)칸/)?.[1] || 0)),
+      [2, 4, 4, 0, 2, 0],
+    );
     assert.equal(
       scores.reduce((total, s) => total + Number(s.replace(/\D/g, "")), 0),
       engine.game.score,
@@ -1456,6 +1462,26 @@ test("An old date response cannot overwrite a newer ranking and a failed refresh
   await modal.locator(".winner").waitFor();
   assert.deepEqual(errors, []);
 });
+test("Square match explains the two extra hits and targets remaining gold before other tiles", async (t) => {
+  for (const remaining of [2, 1, 0]) {
+    const engine = create(seed);
+    const gold = [43, 46].slice(0, remaining);
+    engine.game.gold = [...gold];
+    const { shots, hit } = engine.play(4, 11).steps[0];
+    assert.equal(new Set(shots).size, 2);
+    assert.ok(gold.every((cell) => shots.includes(cell)));
+    assert.ok(shots.every((cell) => hit.includes(cell)));
+    assert.equal(hit.length, 6);
+  }
+  const { page, game, tiles, errors } = await phone(t);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await tiles.nth(4).tap();
+  await tiles.nth(11).tap();
+  await game.locator(".score-replay:enabled").waitFor();
+  assert.equal(await game.locator(".msg").textContent(), "별 2개가 한 칸씩 팡!");
+  assert.equal(await game.locator(".pay-name").textContent(), "네모팡 +2칸");
+  assert.deepEqual(errors, []);
+});
 test("Illustrated lessons fill the phone, preserve the round and support large touch controls", async (t) => {
   const { page, game, tiles, errors } = await phone(t);
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -1480,9 +1506,9 @@ test("Illustrated lessons fill the phone, preserve the round and support large t
       "none",
     );
     const seen = [];
-    for (let n = 1; n <= 5; n++) {
+    for (let n = 1; n <= 6; n++) {
       assert.deepEqual(await modal.boundingBox(), { x: 0, y: 0, width, height });
-      assert.equal(await modal.locator(".lesson-count").textContent(), n + " / 5");
+      assert.equal(await modal.locator(".lesson-count").textContent(), n + " / 6");
       assert.ok(
         await modal
           .locator(".lesson-content")
@@ -1506,11 +1532,24 @@ test("Illustrated lessons fill the phone, preserve the round and support large t
         ...(await modal.locator(".badge").evaluateAll((icons) => icons.map((el) => el.dataset.skill))),
       );
       if (n === 2) {
+        assert.match(await modal.locator(".lesson-content h3").innerText(), /네모팡/);
+        const examples = modal.locator(".example");
+        assert.equal(await examples.first().locator(".pop").count(), 4);
+        assert.equal(await examples.last().locator(".square-star").count(), 2);
+        assert.equal(await examples.last().locator(".gilded").count(), 2);
+        assert.match(await examples.last().innerText(), /황금칸 먼저, 없으면 무작위로/);
+        assert.equal(
+          await modal
+            .locator(".square-star")
+            .first()
+            .evaluate((el) => getComputedStyle(el).animationName),
+          "none",
+        );
         await back.tap();
         assert.ok(await back.isHidden());
         await next.tap();
       }
-      if (n === 5) assert.equal(await next.textContent(), "게임으로");
+      if (n === 6) assert.equal(await next.textContent(), "게임으로");
       await next.tap();
     }
     assert.deepEqual(seen, ["1", "2", "3", "4"]);
@@ -1518,7 +1557,7 @@ test("Illustrated lessons fill the phone, preserve the round and support large t
   }
   await guide.tap();
   await page.keyboard.press("ArrowRight");
-  assert.equal(await modal.locator(".lesson-count").textContent(), "2 / 5");
+  assert.equal(await modal.locator(".lesson-count").textContent(), "2 / 6");
   await page.keyboard.press("Escape");
   await modal.waitFor({ state: "hidden" });
   assert.equal(await page.evaluate(() => localStorage.getItem("animal-pang-v1:fixture")), before);
