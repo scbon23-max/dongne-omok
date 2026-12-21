@@ -598,7 +598,9 @@ window.AnimalPang = (() => {
         mix ??= createMix(ctx, master);
         const cue = queued;
         queued = null;
-        if (cue && performance.now() - cue.at < 400) mix.play(cue.name, cue.options);
+        // Allow a direct tap to wait for a slow device. Old cascade sounds expire sooner.
+        const maxAge = cue?.name === "hint" || cue?.name === "on" ? 1200 : 400;
+        if (cue && performance.now() - cue.at < maxAge) mix.play(cue.name, cue.options);
         if (feverLeft && !track) syncMusic();
         if (button.classList.contains("waiting")) display();
         // Some mobile browsers report "running" while the audio clock is frozen.
@@ -1001,36 +1003,35 @@ window.AnimalPang = (() => {
         localStorage.setItem(key, JSON.stringify(run));
       } catch {}
     }
-    function request(action = "board", day = null, id = null, stats = null) {
-      const signal = AbortSignal.timeout ? AbortSignal.timeout(11000) : lifetime.signal;
-      return api.request(action, day, id, stats, signal);
+    async function request(action = "board", day = null, id = null, stats = null) {
+      // Saves and shares use keepalive. Bound our wait even if the transport ignores
+      // cancellation, without cancelling a write when the player closes the tab.
+      const read = action === "board" ? new AbortController() : null;
+      const cancelRead = () => read.abort();
+      if (read) lifetime.signal.addEventListener("abort", cancelRead, { once: true });
+      let timer;
+      try {
+        const deadline = new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            reject(new Error("timeout"));
+            read?.abort();
+          }, 11000);
+        });
+        return await Promise.race([api.request(action, day, id, stats, read?.signal), deadline]);
+      } finally {
+        clearTimeout(timer);
+        if (read) lifetime.signal.removeEventListener("abort", cancelRead);
+      }
     }
     function begin(seed, previous) {
-      engine = window.AnimalPangCore.create(seed);
-      game = engine.game;
-      run = { id: crypto.randomUUID(), day: server.today, moves: [] };
-      if (
-        previous?.day === run.day &&
+      const restored =
+        previous?.day === server.today &&
         typeof previous.id === "string" &&
-        Array.isArray(previous.moves) &&
-        previous.moves.length <= 21
-      ) {
-        try {
-          for (const [a, b, stamp] of previous.moves) {
-            if (
-              !Number.isInteger(a) ||
-              !Number.isInteger(b) ||
-              typeof stamp !== "boolean" ||
-              !engine.play(a, b, stamp)
-            )
-              throw Error("move");
-          }
-          run = previous;
-        } catch {
-          begin(seed, null);
-          return;
-        }
-      }
+        previous.id.length > 0 &&
+        core.restore(seed, previous.moves);
+      engine = restored || core.create(seed);
+      game = engine.game;
+      run = restored ? previous : { id: crypto.randomUUID(), day: server.today, moves: [] };
       saved = false;
       failed = false;
       pending = false;
@@ -1177,7 +1178,7 @@ window.AnimalPang = (() => {
           ? "기록을 저장하고 있어요…"
           : summary(mine) + " · " + place(mine);
       $(".again").textContent = failed ? "다시 저장" : "한 판 더";
-      $(".again").disabled = !saved && !failed;
+      $(".again").disabled = sharing || (!saved && !failed);
       for (const b of root.querySelectorAll(".share")) {
         b.disabled = sharing || pending || failed || !["ready", "expired"].includes(server.status);
         b.textContent = sharing
@@ -1283,7 +1284,8 @@ window.AnimalPang = (() => {
         !server.mine?.best
       )
         return;
-      const token = ++revision,
+      const sender = run,
+        token = ++revision,
         stats = { tries: server.mine.tries, best: server.mine.best };
       sharing = true;
       renderSummary();
@@ -1302,13 +1304,13 @@ window.AnimalPang = (() => {
           if (valid() && token === revision) accept(data);
         } catch {}
         if (valid() && token === revision && ["ready", "expired"].includes(server.status)) {
-          $(dialog.open ? ".rank-status" : ".msg").textContent =
+          $(dialog.open && date.value === server.today ? ".rank-status" : ".msg").textContent =
             e.message === "stale"
               ? "기록이 바뀌었어요. 다시 확인해 주세요."
               : "연결 확인 후 다시 눌러 주세요.";
         }
       } finally {
-        if (valid()) {
+        if (valid() && run === sender) {
           sharing = false;
           renderSummary();
         }
@@ -1318,16 +1320,7 @@ window.AnimalPang = (() => {
     async function syncRun() {
       const done = game.left === 0,
         token = ++revision;
-      const stats = done
-        ? {
-            moves: 20,
-            score: game.score,
-            combo: game.combo,
-            fevers: game.bursts,
-            cleared: game.cleared,
-            gold: 6 * game.stage + (game.gold.length ? 6 - game.gold.length : 0),
-          }
-        : null;
+      const stats = done ? core.stats(game) : null;
       pending = true;
       failed = false;
       renderSummary();
@@ -1364,10 +1357,8 @@ window.AnimalPang = (() => {
       },
       { signal: lifetime.signal },
     );
-    const { W, H, ids, x, y, skill, type, FILL, exchange, adjacent } = window.AnimalPangCore.create(20000101);
-    const hint = () => engine.hint(),
-      play = (...args) => engine.play(...args),
-      num = number;
+    const core = window.AnimalPangCore;
+    const { W, H, ids, x, y, skill, type, FILL, exchange, adjacent } = core.board;
     const board = $(".board"),
       msg = $(".msg"),
       fx = $(".fx"),
@@ -1523,17 +1514,9 @@ window.AnimalPang = (() => {
       $(".punch b").textContent = v ? "취소" : game.used ? "사용 완료" : "냥펀치";
       board.classList.toggle("punching", v);
     }
-    function metrics(
-      left = game.left,
-      score = game.score,
-      combo = game.combo,
-      gold = game.gold,
-      heat = game.heat,
-      fever = game.fever,
-      stage = game.stage,
-    ) {
+    function metrics({ left, score, combo, gold, heat, fever, stage } = game) {
       $("#pd-left").textContent = left;
-      $("#pd-score").textContent = num(score);
+      $("#pd-score").textContent = number(score);
       $("#pd-combo").textContent = combo;
       $(".stage").textContent = "황금칸 " + Math.min(3, stage + 1) + "단계";
       $(".goal b").textContent = gold.length ? 6 - gold.length + " / 6" : "완료!";
@@ -1566,15 +1549,9 @@ window.AnimalPang = (() => {
       arm(false);
       if (!done) return;
       $(".finish h3").textContent = "경기 종료!";
-      $(".finish strong").textContent = num(game.score) + "점";
-      $(".finish p").textContent =
-        "최대 " +
-        game.combo +
-        "콤보 · 피버 " +
-        game.bursts +
-        "회 · 황금칸 " +
-        (game.stage * 6 + (game.gold.length ? 6 - game.gold.length : 0)) +
-        "개";
+      $(".finish strong").textContent = number(game.score) + "점";
+      const { combo, fevers, gold } = core.stats(game);
+      $(".finish p").textContent = "최대 " + combo + "콤보 · 피버 " + fevers + "회 · 황금칸 " + gold + "개";
       msg.textContent = "오늘도 수고했어요!";
       renderSummary();
     }
@@ -1800,7 +1777,7 @@ window.AnimalPang = (() => {
       list.replaceChildren();
       for (const [i, item] of rows.entries()) {
         const row = document.createElement("div");
-        for (const text of [i + 1 + "차", item.reason, "+" + num(item.gain) + "점"]) {
+        for (const text of [i + 1 + "차", item.reason, "+" + number(item.gain) + "점"]) {
           const cell = document.createElement("span");
           cell.textContent = text;
           row.append(cell);
@@ -1821,7 +1798,7 @@ window.AnimalPang = (() => {
         hot ? "피버 ×2" : "",
       ].filter(Boolean);
       const detail = [];
-      if (bonus) detail.push("황금칸 " + stage + "단계 보너스 " + num(bonus) + "점 포함");
+      if (bonus) detail.push("황금칸 " + stage + "단계 보너스 " + number(bonus) + "점 포함");
       else if (coins) detail.push("황금칸 " + coins + "개");
       if (fever && review) detail.push("피버 시작! 다음 " + fever + "번은 2배");
       else if (created && !fever) detail.push(skills[created].name + " 특수 동물 탄생");
@@ -1838,7 +1815,7 @@ window.AnimalPang = (() => {
       ticket.classList.toggle("boosted", !!(hot || fever));
       $(".pay-face").innerHTML = art(pet);
       $(".pay-name").textContent = title;
-      $(".pay-points").textContent = "+" + num(gain) + "점";
+      $(".pay-points").textContent = "+" + number(gain) + "점";
       $(".pay-detail").textContent = detail.join("\n");
       $(".pay-detail").hidden = !detail.length;
       if (opening) {
@@ -1873,7 +1850,7 @@ window.AnimalPang = (() => {
       const special = !!(big || hot || n > 1 || stamp || coins || square || power || created);
       if (!review) {
         recent.textContent =
-          title + " +" + num(gain) + "점" + (detail.length ? " · " + detail.join(" · ") : "");
+          title + " +" + number(gain) + "점" + (detail.length ? " · " + detail.join(" · ") : "");
         if (big || created) data.cue(fever ? "fever" : bonus ? "stage" : "reward");
         if (special) confetti(!!big);
         if (big)
@@ -1975,6 +1952,167 @@ window.AnimalPang = (() => {
         setTimeout(() => p.remove(), 290);
       }
     }
+    async function playPunch(i, turnCue) {
+      punch.disabled = true;
+      const paw = document.createElement("div");
+      paw.className = "spark";
+      paw.style.cssText =
+        "left:" +
+        ((x(i) + 0.5) * 100) / W +
+        "%;top:" +
+        ((y(i) + 0.5) * 100) / H +
+        "%;width:32%;fill:#f3612a;filter:drop-shadow(0 3px 3px #401d0f88)";
+      paw.append($(".punch svg").cloneNode(true));
+      fx.append(paw);
+      animate(
+        paw,
+        [
+          { transform: "translate(-50%,-50%) scale(2) rotate(-20deg)", opacity: 0.3 },
+          { transform: "translate(-50%,-50%) scale(.88) rotate(12deg)", offset: 0.75 },
+          { transform: "translate(-50%,-50%)" },
+        ],
+        222,
+      );
+      turnCue("punch");
+      pulse(30, reduced() ? 0 : 135);
+      await delay(228);
+      paw.remove();
+    }
+    async function slideTiles(i, j, matched) {
+      for (const [a, b] of [
+        [i, j],
+        [j, i],
+      ]) {
+        const t = "translate(" + (x(b) - x(a)) * 100 + "%," + (y(b) - y(a)) * 100 + "%)";
+        tiles[a].style.zIndex = "4";
+        animate(balls[a], [{ transform: "translate(0,0)" }, { transform: t }], 135, {
+          easing: "ease-in-out",
+          iterations: matched ? 1 : 2,
+          direction: "alternate",
+          fill: "forwards",
+        });
+      }
+      await delay(matched ? 137 : 275);
+      for (const a of [i, j]) {
+        tiles[a].style.zIndex = "";
+        balls[a].getAnimations().forEach((v) => v.cancel());
+      }
+    }
+    async function dropTiles(step) {
+      for (const index of step.hit) tiles[index].classList.remove("reacting");
+      balls.forEach((el) => el.getAnimations().forEach((v) => v.cancel()));
+      paint(step.next, step.gold);
+      const duration = 165 + Math.max(...step.drop) * 17;
+      step.drop.forEach((d, n) => {
+        if (!d) return;
+        animate(
+          balls[n],
+          [
+            { transform: "translateY(" + -100 * d + "%)" },
+            { transform: "translateY(6%) scale(1.05,.94)", offset: 0.82 },
+            { transform: "translateY(0)" },
+          ],
+          duration,
+          { easing: "cubic-bezier(.42,0,.6,1)" },
+        );
+      });
+      await delay(duration + 12);
+      if (step.special.length) {
+        for (const el of board.querySelectorAll(".badge")) {
+          const parent = el.closest(".tile");
+          if (!step.special.includes(skill(Number(parent.dataset.ball)))) continue;
+          animate(
+            el,
+            [
+              { transform: "scale(.42)" },
+              { transform: "scale(1.35)", offset: 0.55 },
+              { transform: "scale(1)" },
+            ],
+            255,
+          );
+        }
+      }
+    }
+    async function animateWave(step, award, before, last) {
+      if (step.shots.length && !reduced()) {
+        sendStars(step);
+        award.cue("square", { pan: award.pan });
+        await delay(288);
+        if (!valid()) return;
+      }
+      if (step.coins.length) {
+        animate($(".goal"), [{ transform: "scale(1.12)" }, { transform: "scale(1)" }], 255);
+      }
+      const power = collectAward(award, step);
+      if (!reduced() || last)
+        award.cue("burst", {
+          combo: step.n,
+          pan: award.pan,
+          large: step.hit.length >= 7,
+          coins: step.coins.length,
+          hot: step.hot,
+          power,
+        });
+      // One impact, one accent on a long chain, and one reward at most.
+      if (!award.stamp && step.n === 1) {
+        const strong = power || step.shots.length || step.hit.length >= 7;
+        pulse(strong ? 26 : 13, reduced() ? 0 : 170);
+      } else if (step.n === 3 && !reduced()) {
+        pulse(20, 170);
+      }
+      burst(step);
+      if (!reduced()) drawAward(award);
+      metrics({
+        left: game.left,
+        score: before.score + award.gain,
+        combo: Math.max(before.combo, step.n),
+        gold: step.gold,
+        heat: step.heat,
+        fever: before.fever,
+        stage: before.stage,
+      });
+      animate($("#pd-score"), [{ transform: "scale(1.15)" }, { transform: "scale(1)" }], 210);
+      await delay(popWindow);
+      if (valid()) await dropTiles(step);
+    }
+    function turnMessage(award, shuffled) {
+      if (shuffled) return "동물을 다시 섞었어요!";
+      if (game.fever) return "피버 " + game.fever + "번 남음 · 점수 2배!";
+      if (award.bonus)
+        return game.stage === 3 ? "세 단계 모두 성공!" : "황금칸 " + (game.stage + 1) + "단계 시작!";
+      if (award.created) return skills[award.created].name + " 탄생! 눌러 보세요";
+      if (award.n > 1) return award.n + "콤보! +" + number(award.gain) + "점";
+      if (award.square) return "네모팡! 두 칸 추가!";
+      return game.gold.length ? "황금칸 위에서 터뜨려요!" : help;
+    }
+    function announceTurn(award, turn) {
+      metrics();
+      award.fever = turn.start ? game.fever : 0;
+      if (award.fever && !award.bonus) award.pet = 0;
+      if (award.created && !game.b.some((v) => skill(v) === award.created)) award.created = 0;
+      lastAward = award;
+      if (award.bonus || award.fever) pulse([18, 48, 26]);
+      drawAward(award, true);
+      msg.textContent = turnMessage(award, turn.shuffled);
+    }
+    function settleBoard() {
+      paint(game.b);
+      metrics();
+      result();
+      renderRestart();
+      replay.disabled = !lastAward || !game.left;
+      if (game.left) return;
+      animate(
+        $(".finish"),
+        [
+          { transform: "scale(.6) rotate(-9deg)" },
+          { transform: "scale(1.05)", offset: 0.72 },
+          { transform: "scale(1) rotate(-1deg)" },
+        ],
+        360,
+      );
+      $(".again").focus({ preventScroll: true });
+    }
     async function swap(i, j, stamp = false) {
       if (
         locked ||
@@ -1995,18 +2133,28 @@ window.AnimalPang = (() => {
       choose();
       arm(false);
       balls.forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
-      const before = game.b,
-        old = game.combo,
-        marks = game.gold,
-        heat = game.heat,
-        fever = game.fever,
-        stage = game.stage;
-      let total = game.score;
+      // The engine resolves the whole turn synchronously. The view plays each
+      // wave from this snapshot, then reconciles with the final board.
+      const before = { ...game };
       try {
-        const turn = play(i, j, stamp);
+        const turn = engine.play(i, j, stamp);
         pulseTurn = !!turn && !document.hidden && vibrateOn;
         if (turn) recordMove(i, j, stamp);
-        const turnCue = sound.turn();
+        const cue = sound.turn();
+        const pan = (x(i) / (W - 1) - 0.5) * 0.76;
+        if (stamp) await playPunch(i, cue);
+        else {
+          cue("slide", { pan });
+          await slideTiles(i, j, !!turn);
+          if (!turn) {
+            msg.textContent = "다시 해봐요. 횟수는 그대로!";
+            cue("miss");
+            return;
+          }
+          paint(exchange(before.b, i, j), before.gold);
+        }
+        if (!valid()) return;
+        metrics({ ...before, left: game.left });
         const award = {
           stamp,
           n: 0,
@@ -2014,187 +2162,24 @@ window.AnimalPang = (() => {
           hits: 0,
           coins: 0,
           power: 0,
-          reward: turn?.won || 0,
+          reward: turn.won,
           rows: [],
-          cue: turnCue,
+          cue,
+          pan,
         };
-        const pan = (x(i) / (W - 1) - 0.5) * 0.76;
-        if (!stamp) turnCue("slide", { pan });
-        if (stamp) {
-          punch.disabled = true;
-          arm(false);
-          const paw = document.createElement("div");
-          paw.className = "spark";
-          paw.style.cssText =
-            "left:" +
-            ((x(i) + 0.5) * 100) / W +
-            "%;top:" +
-            ((y(i) + 0.5) * 100) / H +
-            "%;width:32%;fill:#f3612a;filter:drop-shadow(0 3px 3px #401d0f88)";
-          paw.append($(".punch svg").cloneNode(true));
-          fx.append(paw);
-          animate(
-            paw,
-            [
-              { transform: "translate(-50%,-50%) scale(2) rotate(-20deg)", opacity: 0.3 },
-              { transform: "translate(-50%,-50%) scale(.88) rotate(12deg)", offset: 0.75 },
-              { transform: "translate(-50%,-50%)" },
-            ],
-            222,
-          );
-          turnCue("punch");
-          pulse(30, reduced() ? 0 : 135);
-          await delay(228);
-          paw.remove();
-        } else {
-          for (const [a, b] of [
-            [i, j],
-            [j, i],
-          ]) {
-            const t = "translate(" + (x(b) - x(a)) * 100 + "%," + (y(b) - y(a)) * 100 + "%)";
-            tiles[a].style.zIndex = "4";
-            animate(balls[a], [{ transform: "translate(0,0)" }, { transform: t }], 135, {
-              easing: "ease-in-out",
-              iterations: turn ? 1 : 2,
-              direction: "alternate",
-              fill: "forwards",
-            });
-          }
-          await delay(turn ? 137 : 275);
-          for (const a of [i, j]) {
-            tiles[a].style.zIndex = "";
-            balls[a].getAnimations().forEach((v) => v.cancel());
-          }
-          if (!turn) {
-            msg.textContent = "다시 해봐요. 횟수는 그대로!";
-            turnCue("miss");
-            return;
-          }
-          paint(exchange(before, i, j), marks);
-        }
-        metrics(game.left, total, old, marks, heat, fever, stage);
-        let special = 0,
-          complete = false,
-          squares = false;
         for (const step of turn.steps) {
-          special = Math.max(special, ...step.special);
-          if (step.shots.length) {
-            squares = true;
-            if (!reduced()) {
-              sendStars(step);
-              turnCue("square", { pan });
-              await delay(288);
-            }
-          }
-          if (step.coins.length) {
-            animate($(".goal"), [{ transform: "scale(1.12)" }, { transform: "scale(1)" }], 255);
-          }
-          if (step.finish) complete = true;
-          const power = collectAward(award, step);
-          const last = step.n === turn.steps.length;
-          if (!reduced() || last)
-            turnCue("burst", {
-              combo: step.n,
-              pan,
-              large: step.hit.length >= 7,
-              coins: step.coins.length,
-              hot: step.hot,
-              power,
-            });
-          // One impact, one accent on a long chain, and one reward at most.
-          if (!stamp && step.n === 1) {
-            const strong = power || step.shots.length || step.hit.length >= 7;
-            pulse(strong ? 26 : 13, reduced() ? 0 : 170);
-          } else if (step.n === 3 && !reduced()) {
-            pulse(20, 170);
-          }
-          burst(step);
-          if (!reduced()) drawAward(award);
-          total += step.gain;
-          metrics(game.left, total, Math.max(old, step.n), step.gold, step.heat, fever, stage);
-          animate($("#pd-score"), [{ transform: "scale(1.15)" }, { transform: "scale(1)" }], 210);
-          await delay(popWindow);
-          for (const index of step.hit) tiles[index].classList.remove("reacting");
-          balls.forEach((el) => el.getAnimations().forEach((v) => v.cancel()));
-          paint(step.next, step.gold);
-          const duration = 165 + Math.max(...step.drop) * 17;
-          step.drop.forEach((d, n) => {
-            if (!d) return;
-            animate(
-              balls[n],
-              [
-                { transform: "translateY(" + -100 * d + "%)" },
-                { transform: "translateY(6%) scale(1.05,.94)", offset: 0.82 },
-                { transform: "translateY(0)" },
-              ],
-              duration,
-              { easing: "cubic-bezier(.42,0,.6,1)" },
-            );
-          });
-          await delay(duration + 12);
-          if (step.special.length) {
-            for (const el of board.querySelectorAll(".badge")) {
-              const parent = el.closest(".tile");
-              if (!step.special.includes(skill(Number(parent.dataset.ball)))) continue;
-              animate(
-                el,
-                [
-                  { transform: "scale(.42)" },
-                  { transform: "scale(1.35)", offset: 0.55 },
-                  { transform: "scale(1)" },
-                ],
-                255,
-              );
-            }
-          }
+          await animateWave(step, award, before, step.n === turn.steps.length);
+          if (!valid()) return;
         }
-        metrics();
-        const cnt = turn.steps.length;
-        award.fever = turn.start ? game.fever : 0;
-        if (award.fever && !complete) award.pet = 0;
-        if (award.created && !game.b.some((v) => skill(v) === award.created)) award.created = 0;
-        lastAward = award;
-        if (award.bonus || award.fever) pulse([18, 48, 26]);
-        if (valid()) drawAward(award, true);
-        msg.textContent = turn.shuffled
-          ? "동물을 다시 섞었어요!"
-          : game.fever
-            ? "피버 " + game.fever + "번 남음 · 점수 2배!"
-            : complete
-              ? game.stage === 3
-                ? "세 단계 모두 성공!"
-                : "황금칸 " + (game.stage + 1) + "단계 시작!"
-              : special && game.b.some((v) => skill(v) === special)
-                ? skills[special].name + " 탄생! 눌러 보세요"
-                : cnt > 1
-                  ? cnt + "콤보! +" + num(turn.steps.reduce((sum, w) => sum + w.gain, 0)) + "점"
-                  : squares
-                    ? "네모팡! 두 칸 추가!"
-                    : game.gold.length
-                      ? "황금칸 위에서 터뜨려요!"
-                      : help;
+        announceTurn(award, turn);
         if (!game.left) {
           await delay(1500);
           hideAward();
-          turnCue("final");
-          animate(
-            $(".finish"),
-            [
-              { transform: "scale(.6) rotate(-9deg)" },
-              { transform: "scale(1.05)", offset: 0.72 },
-              { transform: "scale(1) rotate(-1deg)" },
-            ],
-            360,
-          );
+          cue("final");
         }
       } finally {
-        paint(game.b);
-        metrics();
-        result();
         locked = false;
-        renderRestart();
-        replay.disabled = !lastAward || !game.left;
-        if (valid() && !game.left) $(".again").focus({ preventScroll: true });
+        if (valid()) settleBoard();
       }
     }
     function tap(i) {
@@ -2259,7 +2244,7 @@ window.AnimalPang = (() => {
       choose();
       hideAward();
       playCue("hint");
-      const move = hint(game.b);
+      const move = engine.hint();
       if (!move) return;
       for (const i of move) {
         tiles[i].classList.add("suggest");

@@ -1,65 +1,78 @@
 // All entropy comes from the server's KST date. No nickname, clock or run identifier.
 (function (scope) {
   "use strict";
+  const MOVES = 20,
+    STAGE_SIZE = 6;
+  const rewards = [3000, 5000, 8000];
+  const W = 7,
+    H = 9,
+    N = W * H,
+    K = 6,
+    FILL = 30,
+    ids = Array.from({ length: N }, (_, i) => i),
+    x = (i) => i % W,
+    y = (i) => Math.floor(i / W),
+    type = (n) => n % K,
+    skill = (n) => Math.floor(n / K);
+  function lines(b) {
+    const groups = [];
+    for (const d of [1, W]) {
+      const len = d === 1 ? W : H;
+      for (let j = 0; j < N / len; j++) {
+        const start = d === 1 ? j * W : j;
+        for (let p = 0, q; p < len; p = q) {
+          const a = start + p * d;
+          for (q = p + 1; q < len && type(b[start + q * d]) === type(b[a]); q++) {}
+          if (q - p < 3) continue;
+          const cells = Array.from({ length: q - p }, (_, k) => a + k * d);
+          const g = { cells: new Set(cells), long: q - p, dir: d };
+          for (let m = groups.length - 1; m >= 0; m--)
+            if (cells.some((i) => groups[m].cells.has(i))) {
+              const old = groups.splice(m, 1)[0];
+              old.cells.forEach((i) => g.cells.add(i));
+              g.dir = 0;
+              g.long = Math.max(g.long, old.long);
+            }
+          groups.push(g);
+        }
+      }
+    }
+    for (let a = 0; a < N - W; a++) {
+      if (x(a) === W - 1) continue;
+      const t = type(b[a]);
+      if (type(b[a + 1]) === t && type(b[a + W]) === t && type(b[a + W + 1]) === t)
+        groups.push({ cells: new Set([a, a + 1, a + W, a + W + 1]), square: true });
+    }
+    return groups;
+  }
+  const adjacent = (a, b) =>
+    a >= 0 && b >= 0 && a < N && b < N && Math.abs(x(a) - x(b)) + Math.abs(y(a) - y(b)) === 1;
+  const exchange = (b, a, c) => {
+    const copy = b.slice();
+    [copy[a], copy[c]] = [copy[c], copy[a]];
+    return copy;
+  };
+  const pair = (b, a, c) => skill(b[a]) === 4 || skill(b[c]) === 4 || !!(skill(b[a]) && skill(b[c]));
+  const board = Object.freeze({
+    W,
+    H,
+    K,
+    FILL,
+    ids: Object.freeze(ids),
+    x,
+    y,
+    type,
+    skill,
+    adjacent,
+    exchange,
+  });
   function create(seed) {
     if (!Number.isInteger(seed) || seed < 20000101 || seed > 99991231) throw Error("seed");
-    const rewards = [3000, 5000, 8000];
-    const W = 7,
-      H = 9,
-      N = W * H,
-      K = 6,
-      FILL = 30,
-      ids = Array.from({ length: N }, (_, i) => i),
-      x = (i) => i % W,
-      y = (i) => Math.floor(i / W),
-      type = (n) => n % K,
-      skill = (n) => Math.floor(n / K),
-      num = (n) => n.toLocaleString("ko-KR");
-
     let game;
     function random(limit = K) {
       game.seed = (Math.imul(1664525, game.seed) + 1013904223) >>> 0;
       return Math.floor((game.seed * limit) / 4294967296);
     }
-    function lines(b) {
-      const groups = [];
-      for (const d of [1, W]) {
-        const len = d === 1 ? W : H;
-        for (let j = 0; j < N / len; j++) {
-          const start = d === 1 ? j * W : j;
-          for (let p = 0, q; p < len; p = q) {
-            const a = start + p * d;
-            for (q = p + 1; q < len && type(b[start + q * d]) === type(b[a]); q++) {}
-            if (q - p < 3) continue;
-            const cells = Array.from({ length: q - p }, (_, k) => a + k * d);
-            const g = { cells: new Set(cells), long: q - p, dir: d };
-            for (let m = groups.length - 1; m >= 0; m--)
-              if (cells.some((i) => groups[m].cells.has(i))) {
-                const old = groups.splice(m, 1)[0];
-                old.cells.forEach((i) => g.cells.add(i));
-                g.dir = 0;
-                g.long = Math.max(g.long, old.long);
-              }
-            groups.push(g);
-          }
-        }
-      }
-      for (let a = 0; a < N - W; a++) {
-        if (x(a) === W - 1) continue;
-        const t = type(b[a]);
-        if (type(b[a + 1]) === t && type(b[a + W]) === t && type(b[a + W + 1]) === t)
-          groups.push({ cells: new Set([a, a + 1, a + W, a + W + 1]), square: true });
-      }
-      return groups;
-    }
-    const adjacent = (a, b) =>
-      a >= 0 && b >= 0 && a < N && b < N && Math.abs(x(a) - x(b)) + Math.abs(y(a) - y(b)) === 1;
-    const exchange = (b, a, c) => {
-      const copy = b.slice();
-      [copy[a], copy[c]] = [copy[c], copy[a]];
-      return copy;
-    };
-    const pair = (b, a, c) => skill(b[a]) === 4 || skill(b[c]) === 4 || !!(skill(b[a]) && skill(b[c]));
     function hint(b) {
       let best = null,
         max = 0;
@@ -78,7 +91,7 @@
                     game.gold.filter((t) => g.cells.has(t)).length * 2,
                   0,
                 );
-          if (val && game.left < 20) return [i, j];
+          if (val && game.left < MOVES) return [i, j];
           if (val > max) {
             max = val;
             best = [i, j];
@@ -114,7 +127,7 @@
         v: "pets1",
         day: today,
         seed: today,
-        left: 20,
+        left: MOVES,
         score: 0,
         combo: 0,
         gold: [],
@@ -281,19 +294,41 @@
       play,
       hint: () => hint(game.b),
       lines,
-      adjacent,
-      exchange,
-      skill,
-      type,
-      x,
-      y,
-      ids,
-      W,
-      H,
-      K,
-      FILL,
+      ...board,
     };
   }
-  if (typeof module !== "undefined" && module.exports) module.exports = { create };
-  else scope.AnimalPangCore = { create };
+
+  // Restore only complete, legal moves. A damaged journal must never leave a
+  // partially replayed board or attach unrelated moves to the previous run.
+  function restore(seed, moves) {
+    if (!Array.isArray(moves) || moves.length > MOVES + 1) return null;
+    const engine = create(seed);
+    for (const move of moves) {
+      if (!Array.isArray(move) || move.length !== 3) return null;
+      const [a, b, stamp] = move;
+      if (
+        !Number.isInteger(a) ||
+        !Number.isInteger(b) ||
+        typeof stamp !== "boolean" ||
+        (stamp && a !== b) ||
+        !engine.play(a, b, stamp)
+      )
+        return null;
+    }
+    return engine;
+  }
+
+  function stats(game) {
+    return {
+      moves: MOVES - game.left,
+      score: game.score,
+      combo: game.combo,
+      fevers: game.bursts,
+      cleared: game.cleared,
+      gold: STAGE_SIZE * game.stage + (game.gold.length ? STAGE_SIZE - game.gold.length : 0),
+    };
+  }
+  const core = { create, restore, stats, board };
+  if (typeof module !== "undefined" && module.exports) module.exports = core;
+  else scope.AnimalPangCore = core;
 })(globalThis);

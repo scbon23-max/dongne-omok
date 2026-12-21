@@ -3,7 +3,7 @@ const test = require("node:test"),
   assert = require("node:assert/strict");
 const fs = require("node:fs"),
   path = require("node:path");
-const { create } = require("../animal-pang/core.js");
+const { create, restore, stats } = require("../animal-pang/core.js");
 const base = path.join(__dirname, "..");
 const index = fs
   .readFileSync(path.join(base, "index.html"), "utf8")
@@ -27,6 +27,48 @@ test("Daily board and identical input replay with a single free punch", () => {
   }
   assert.equal(main.game.left, 0);
   assert.deepEqual(main.game, replay.game);
+});
+test("Resume keeps fever, scores and the free punch, and rejects a broken move history", () => {
+  const moves = [
+    [22, 23, false],
+    [5, 6, false],
+    [14, 15, false],
+  ];
+  const game = restore(seed, moves).game;
+  assert.equal(game.fever, 1);
+  assert.equal(stats(game).score, 19500);
+  assert.equal(stats(game).moves, 3);
+  const punched = restore(seed, [...moves, [0, 0, true]]).game;
+  assert.equal(punched.fever, 1);
+  assert.equal(punched.left, game.left);
+  assert.ok(punched.used);
+  for (const bad of [
+    null,
+    [null],
+    [...moves, [63, 63, true]],
+    [
+      [0, 0, true],
+      [1, 1, true],
+    ],
+    [[0, 6, false]],
+    [[0, 1, "false"]],
+    [[0, 1, true]],
+  ]) {
+    assert.equal(restore(seed, bad), null);
+  }
+  assert.deepEqual(restore(seed, moves).game, game);
+});
+test("Clearing all three gold stages awards each bonus once and reports all 18 tiles", () => {
+  const e = create(seed),
+    g = e.game;
+  for (const [i, bonus] of [3000, 5000, 8000, 0].entries()) {
+    // A rainbow pair clears every tile, regardless of the day's layout.
+    for (const idx of [0, 1]) g.b[idx] = e.type(g.b[idx]) + 4 * e.K;
+    const turn = e.play(0, 1);
+    assert.equal(turn.won, bonus);
+    assert.equal(stats(g).gold, 6 * Math.min(i + 1, 3));
+    assert.equal(g.stage, Math.min(i + 1, 3));
+  }
 });
 test("Menu visibility, account sessions, ranked results and one-click sharing", async (t) => {
   const browser = await chromium.launch({ channel: "chrome", headless: true });
@@ -321,6 +363,136 @@ async function phone(t, withPowers = false, iphone = false) {
   await game.locator(".with-reactions").waitFor();
   return { page, game, tiles, errors };
 }
+test("Short phones keep the board, hint, punch and help within reach in both orientations", async (t) => {
+  const { page, game, tiles, errors } = await phone(t);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await tiles.nth(22).tap();
+  await tiles.nth(23).tap();
+  await game.locator(".score-replay:enabled").waitFor();
+  await tiles.nth(0).tap();
+  for (const [width, height] of [
+    [320, 568],
+    [375, 553],
+    [345, 540],
+    [360, 610],
+    [390, 664],
+    [393, 852],
+    [667, 375],
+    [844, 390],
+    [568, 320],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const outside = await game.evaluate((main) => {
+      const find = (s) => main.shadowRoot.querySelector(s).getBoundingClientRect();
+      const rects = [
+        ".mast",
+        ".fever-heading",
+        ".recordbar",
+        ".dash",
+        ".board",
+        ".punch",
+        ".guide",
+        ".tip",
+        ".fever",
+      ];
+      const bad = rects.filter((s) => {
+        const r = find(s);
+        return r.top < -1 || r.left < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1;
+      });
+      if (find(".fever-heading").right > find(".feedback-controls").left) bad.push("title");
+      if (Math.abs(find(".board").width / 7 - find(".board").height / 9) > 0.1) bad.push("grid");
+      return bad;
+    });
+    assert.deepEqual(outside, [], width + "x" + height);
+  }
+  assert.deepEqual(errors, []);
+});
+test("A stalled attempt unlocks restart, retries the same ID and ignores a late reply", async (t) => {
+  const { page, game, tiles, errors } = await phone(t);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.evaluate(() => {
+    const original = window.gameRequest,
+      timer = window.setTimeout;
+    window.setTimeout = (f, ms, ...args) => timer(f, ms === 11000 ? 140 : ms, ...args);
+    window.ids = [];
+    window.gameRequest = async (action, day, id) => {
+      const data = await original();
+      if (action !== "start") return data;
+      window.ids.push(id);
+      if (window.ids.length === 1)
+        return new Promise((resolve) => {
+          window.late = () => resolve(data);
+        });
+      return { ...data, mine: { tries: 1, best: null } };
+    };
+  });
+  await tiles.nth(3).tap();
+  await tiles.nth(4).tap();
+  await game.locator(".restart:enabled").tap();
+  await game.locator(".restart-box .confirm-restart:enabled").waitFor({ timeout: 2000 });
+  assert.equal(await game.locator(".confirm-restart").innerText(), "저장 후 다시하기");
+  await game.locator(".confirm-restart").tap();
+  await page.evaluate(() => window.late());
+  const ids = await page.evaluate(() => window.ids);
+  assert.equal(ids.length, 2);
+  assert.equal(ids[0], ids[1]);
+  assert.match(await game.locator(".daily").textContent(), /1회 도전/);
+  assert.equal(await game.locator("#pd-left").textContent(), "20");
+  assert.deepEqual(errors, []);
+});
+test("A lost finish receipt can be recovered and a delayed share is checked without sending twice", async (t) => {
+  const { page, game, errors } = await phone(t);
+  const engine = create(seed),
+    moves = [];
+  while (engine.game.left) {
+    const [a, b] = engine.hint();
+    engine.play(a, b);
+    moves.push([a, b, false]);
+  }
+  await game.locator(".return").tap();
+  await page.evaluate(async (moves) => {
+    const id = crypto.randomUUID(),
+      base = await window.gameRequest(),
+      timer = window.setTimeout;
+    localStorage.setItem("animal-pang-v1:fixture", JSON.stringify({ id, day: base.day, moves }));
+    window.setTimeout = (f, ms, ...args) => timer(f, ms === 11000 ? 180 : ms, ...args);
+    window.writes = [];
+    window.reads = 0;
+    window.gameRequest = async (action, day, key, stats) => {
+      if (action === "board") {
+        window.reads++;
+        return structuredClone(base);
+      }
+      window.writes.push([action, key, stats]);
+      if (action === "finish") {
+        if (window.writes.length === 1) return new Promise(() => {});
+        base.mine = { tries: 1, best: stats.score, place: 1 };
+        base.status = "ready";
+        return structuredClone(base);
+      }
+      if (action === "share") {
+        base.status = "queued";
+        return new Promise(() => {});
+      }
+      throw Error(action);
+    };
+    window.startRound();
+  }, moves);
+  await game.locator(".again:enabled").waitFor({ timeout: 2200 });
+  assert.equal(await game.locator(".again").innerText(), "다시 저장");
+  await game.locator(".again").tap();
+  await game.locator(".actions .share:enabled").tap();
+  await game.locator(".actions .share").filter({ hasText: "공유 대기" }).waitFor({ timeout: 2200 });
+  const writes = await page.evaluate(() => window.writes);
+  assert.equal(await page.evaluate(() => window.reads), 2);
+  assert.deepEqual(
+    writes.map((w) => w[0]),
+    ["finish", "finish", "share"],
+  );
+  assert.deepEqual(writes[0], writes[1]);
+  assert.equal(writes[0][2].score, engine.game.score);
+  assert.deepEqual(errors, []);
+});
 test("Restart preserves the current run if saving fails or the player cancels a delayed retry", async (t) => {
   const { page, game, tiles, errors } = await phone(t);
   await page.evaluate(() => {
@@ -532,8 +704,12 @@ async function soundPhone(t, iphone = false) {
   const signal = () => page.waitForFunction(() => window.hasSignal(), null, { timeout: 2500 });
   const sound = game.locator("#pd-sound"),
     hint = game.locator("#pd-hint");
-  await hint.tap();
-  await signal();
+  // Start metering before the tap. A short cue may have finished by the time
+  // an overloaded browser returns control to the Playwright process.
+  await Promise.all([
+    page.waitForFunction(() => window.hasSignal(), null, { polling: 16, timeout: 7500 }),
+    hint.tap(),
+  ]);
   return { ...phoneGame, signal, sound, hint };
 }
 async function enterFever(t) {
@@ -611,6 +787,19 @@ test("Fever music respects dialogs, mute, iPhone app switches and restart", asyn
   await game.locator(".gauge").waitFor();
   await hint.tap();
   assert.equal(await page.evaluate(() => window.tracks.length), 5);
+  assert.deepEqual(errors, []);
+});
+test("Sound on a slow mobile output still plays the requested hint when the audio clock starts", async (t) => {
+  const { page, hint, signal, errors } = await soundPhone(t, true);
+  await page.waitForTimeout(800);
+  await page.evaluate(async () => {
+    const ctx = window.contexts.at(-1),
+      resume = ctx.resume.bind(ctx);
+    await ctx.suspend();
+    ctx.resume = () => new Promise((resolve) => setTimeout(() => resolve(resume()), 580));
+  });
+  await hint.tap();
+  await signal();
   assert.deepEqual(errors, []);
 });
 test("Sound on iPhone primes inside a user gesture and scopes explicit media playback to the game", async (t) => {
