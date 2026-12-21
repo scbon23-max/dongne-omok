@@ -445,12 +445,8 @@ test("Power badges, range previews, reaction sprites and guide fit a small phone
     assert.equal(await game.locator(".tile.aim").count(), 0);
   }
   await game.locator(".guide").tap();
-  assert.equal(await game.locator(".skillguide .badge").count(), 4);
-  assert.ok(
-    await game
-      .locator(".helpbox")
-      .evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1),
-  );
+  assert.ok(await game.locator(".manual:modal").isVisible());
+  assert.equal(await game.locator(".diagram .pet").count(), 12);
   await game.locator(".got").tap();
   await page.evaluate(() => {
     const field = document.querySelector("main").shadowRoot;
@@ -471,5 +467,75 @@ test("Power badges, range previews, reaction sprites and guide fit a small phone
   await page.waitForTimeout(1200);
   assert.ok(await game.locator(".payoff").isVisible());
   assert.ok(await game.locator(".payoff").evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  assert.deepEqual(errors, []);
+});
+test("Illustrated lessons fill the phone, preserve the round and support large touch controls", async (t) => {
+  const { page, game, tiles, errors } = await phone(t);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await tiles.nth(3).tap();
+  await tiles.nth(4).tap();
+  await game.locator(".restart:enabled").waitFor();
+  const before = await page.evaluate(() => localStorage.getItem("animal-pang-v1:fixture"));
+  const guide = game.locator(".guide");
+  const modal = game.locator(".manual");
+  const next = game.locator(".lesson-next");
+  const back = game.locator(".lesson-back");
+  for (const [width, height] of [
+    [320, 568],
+    [393, 852],
+    [667, 375],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await guide.tap();
+    assert.ok(await back.isHidden());
+    assert.equal(
+      await modal.locator(".lesson-finger").evaluate((el) => getComputedStyle(el).animationName),
+      "none",
+    );
+    const seen = [];
+    for (let n = 1; n <= 5; n++) {
+      assert.deepEqual(await modal.boundingBox(), { x: 0, y: 0, width, height });
+      assert.equal(await modal.locator(".lesson-count").textContent(), n + " / 5");
+      assert.ok(
+        await modal
+          .locator(".lesson-content")
+          .evaluate(
+            (el) =>
+              el.scrollWidth <= el.clientWidth + 1 &&
+              el.scrollHeight <= el.clientHeight + 1 &&
+              [...el.querySelectorAll(".example p")].every(
+                (p) => parseFloat(getComputedStyle(p).fontSize) >= 18,
+              ),
+          ),
+        "Readability on page " + n + " at " + width + "x" + height,
+      );
+      assert.ok((await modal.locator(".diagram").count()) >= 2);
+      assert.ok(
+        await modal
+          .locator("button:visible")
+          .evaluateAll((all) => all.every((el) => el.getBoundingClientRect().height >= 48)),
+      );
+      seen.push(
+        ...(await modal.locator(".badge").evaluateAll((icons) => icons.map((el) => el.dataset.skill))),
+      );
+      if (n === 2) {
+        await back.tap();
+        assert.ok(await back.isHidden());
+        await next.tap();
+      }
+      if (n === 5) assert.equal(await next.textContent(), "게임으로");
+      await next.tap();
+    }
+    assert.deepEqual(seen, ["1", "2", "3", "4"]);
+    assert.ok(await modal.isHidden());
+  }
+  await guide.tap();
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await modal.locator(".lesson-count").textContent(), "2 / 5");
+  await page.keyboard.press("Escape");
+  await modal.waitFor({ state: "hidden" });
+  assert.equal(await page.evaluate(() => localStorage.getItem("animal-pang-v1:fixture")), before);
+  assert.equal(await game.locator("#pd-left").textContent(), "19");
+  assert.ok(await game.locator(".restart").isEnabled());
   assert.deepEqual(errors, []);
 });

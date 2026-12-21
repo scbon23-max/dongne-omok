@@ -3,10 +3,10 @@ window.AnimalPang = (() => {
   // One drawing and one description per power, shared by the board and the guide.
   const skills = [
     null,
-    { name: "가로", rule: "가로 4마리", effect: "가로 한 줄", color: "#ed5821", glow: "#ff9a56" },
-    { name: "세로", rule: "세로 4마리", effect: "세로 한 줄", color: "#007a82", glow: "#42ecdb" },
-    { name: "폭탄", rule: "ㄱ·ㅗ 모양", effect: "주변 3×3칸", color: "#7434c2", glow: "#cb95ff" },
-    { name: "무지개", rule: "한 줄 5마리", effect: "바꾼 동물 전부", color: "#14354b", glow: "#ffda50" },
+    { name: "가로", effect: "가로 한 줄", color: "#ed5821", glow: "#ff9a56" },
+    { name: "세로", effect: "세로 한 줄", color: "#007a82", glow: "#42ecdb" },
+    { name: "폭탄", effect: "주변 3×3칸", color: "#7434c2", glow: "#cb95ff" },
+    { name: "무지개", effect: "바꾼 동물 전부", color: "#14354b", glow: "#ffda50" },
   ];
   function badge(k) {
     if (!k) return "";
@@ -51,10 +51,135 @@ window.AnimalPang = (() => {
   }
   const skillHint = (k) =>
     k === 4 ? "옆 동물과 바꾸면 그 동물이 모두 터져요" : "같이 맞추면 " + skills[k].effect + "이 터져요";
-  const skillRows = skills
-    .slice(1)
-    .map((s, j) => "<li>" + badge(j + 1) + "<b>" + s.rule + "</b><span>" + s.effect + "</span></li>")
-    .join("");
+  const art = (t) => '<i class="pet p' + t + '"></i>';
+  // These examples use the actual sprites and badges, without touching the playable board.
+  function guidePages(hint, paw) {
+    const arrow =
+      '<svg class="lesson-arrow" viewBox="0 0 36 36" aria-hidden="true"><path d="M3 14h16l-6-6 5-5 15 15-15 15-5-5 6-6H3Z" fill="currentColor"/></svg>';
+    const finger = `<svg class="lesson-finger" viewBox="0 0 62 68" aria-hidden="true">
+      <circle cx="18" cy="16" r="13" fill="#ffcd49" stroke="#fff8ef" stroke-width="3"/>
+      <path d="M12 38V16a6 6 0 0 1 12 0v12a6 6 0 0 1 11 2c3-4 10-2 10 3 6-3 11 1 11 7v6q0 10-8 17H22L4 44c-5-7 1-13 8-6Z" fill="#fff" stroke="#0e2a3a" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M24 28v7m11-5v7m10-4v7" stroke="#0e2a3a" stroke-width="3" stroke-linecap="round"/></svg>`;
+    function grid(cols, pets, { hit = [], gold = [], pick = [], power, point, slide = false } = {}) {
+      const cells = pets.map((pet, i) => {
+        const classes = [
+          "sample-cell",
+          hit.includes(i) && "pop celebrating",
+          gold.includes(i) && "gilded",
+          pick.includes(i) && "pick",
+          hit.length && !hit.includes(i) && "dim",
+        ];
+        return `<span class="${classes.filter(Boolean).join(" ")}">${art(pet)}${power?.[0] === i ? badge(power[1]) : ""}${point === i ? finger : ""}${slide && point === i ? arrow : ""}</span>`;
+      });
+      return `<div class="sample-grid${slide ? " swipe-up" : ""}" style="--cols:${cols};--ratio:${(cols * cols) / pets.length}">${cells.join("")}</div>`;
+    }
+    const pair = (a, b, type = "") =>
+      `<div class="lesson-pair ${type}"><div>${a}</div>${arrow}<div>${b}</div></div>`;
+    const tool = (icon, name) => `<div class="sample-tool">${icon}<b>${name}</b></div>`;
+    const example = (caption, picture, description, detail = "") =>
+      `<section class="example"><p>${caption}</p><div class="diagram" role="img" aria-label="${description}">${picture}</div>${detail ? "<p>" + detail + "</p>" : ""}</section>`;
+    const allNine = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+    const nine = [0, 2, 1, 4, 5, 3, 1, 0, 4];
+    return [
+      {
+        title: "같은 동물 <em>3마리</em> 맞추기",
+        note: "20번 움직여 최고 점수에 도전해요",
+        examples: [
+          example(
+            "옆이나 위아래로 <b>한 칸</b> 밀어요",
+            grid(3, [0, 1, 0, 4, 0, 2], { pick: [1, 4], point: 4, slide: true }),
+            "아래 가운데 고양이를 바로 위 토끼와 바꿔요. 두 칸을 차례로 눌러도 돼요.",
+          ),
+          example(
+            "가로나 세로로 한 줄이면 <b>팡!</b>",
+            grid(3, [0, 0, 0, 4, 1, 2], { hit: [0, 1, 2] }),
+            "윗줄에 고양이 세 마리가 나란히 모여 터져요.",
+          ),
+        ],
+      },
+      {
+        title: "막힐 땐 <em>이 버튼</em>을 눌러요",
+        examples: [
+          example(
+            "흰 테두리 <b>두 칸</b>을 바꿔요",
+            pair(tool(hint, "힌트"), grid(3, [4, 2, 4, 0, 4, 5], { pick: [1, 4] }), "tools"),
+            "전구를 누르면 바꿀 두 칸에 흰 테두리가 생겨요.",
+          ),
+          example(
+            "원하는 곳을 누르면 <b>9칸</b>이 팡!",
+            pair(
+              tool(paw, "냥펀치<small>한 판에 1번</small>"),
+              grid(3, nine, { hit: allNine, point: 4 }),
+              "tools",
+            ),
+            "냥펀치를 누르고 원하는 칸을 누르면 주변까지 아홉 칸이 터져요. 한 판에 한 번 쓸 수 있어요.",
+          ),
+        ],
+      },
+      {
+        title: "<em>점수</em> 더 받는 법",
+        examples: [
+          example(
+            "<b>황금칸 6개</b>를 터뜨리면 보너스!",
+            grid(6, [0, 1, 2, 3, 4, 5], { gold: [0, 1, 2, 3, 4, 5] }),
+            "금색 바탕 위의 동물을 터뜨리면 황금칸이 깨져요.",
+          ),
+          example(
+            "<b>네모</b>로 맞추면 황금칸부터 <b>2칸 더!</b>",
+            pair(grid(2, [2, 2, 2, 2]), grid(2, [0, 1], { gold: [0, 1] })),
+            "같은 동물 네 마리로 작은 네모를 만들면 두 칸이 더 터져요. 황금칸이 먼저 터져요.",
+          ),
+          example(
+            "<b>30마리</b>를 터뜨리면 피버!",
+            '<div class="sample-fever"><span>피버<i></i></span><strong>다음 3번은 점수 2배!</strong></div>',
+            "피버 막대가 가득 차면 다음 세 번은 점수가 두 배예요.",
+          ),
+        ],
+      },
+      {
+        title: "<em>4마리</em>를 한 줄로",
+        note: "화살표가 붙은 동물도 함께 맞춰요",
+        examples: [
+          example(
+            "가로로 맞추면 <b>가로 한 줄</b>이 팡!",
+            pair(
+              grid(4, [1, 1, 1, 1]),
+              grid(3, [2, 5, 0, 4, 1, 3, 0, 4, 5], { hit: [3, 4, 5], power: [4, 1] }),
+            ),
+            "토끼 네 마리를 가로로 맞추면 가로 화살표가 생겨요. 이 토끼를 다시 맞추면 가로줄이 터져요.",
+          ),
+          example(
+            "세로로 맞추면 <b>세로 한 줄</b>이 팡!",
+            pair(
+              grid(1, [0, 0, 0, 0]),
+              grid(3, [2, 4, 1, 3, 0, 4, 1, 5, 2], { hit: [1, 4, 7], power: [4, 2] }),
+            ),
+            "고양이 네 마리를 세로로 맞추면 세로 화살표가 생겨요. 이 고양이를 다시 맞추면 세로줄이 터져요.",
+          ),
+        ],
+      },
+      {
+        title: "<em>폭탄</em>과 <em>무지개</em>",
+        examples: [
+          example(
+            "ㄱ자나 ㅗ자로 맞추면 <b>폭탄!</b>",
+            pair(
+              grid(3, [5, 5, 5, 0, 1, 5, 4, 2, 5], { hit: [0, 1, 2, 5, 8] }),
+              grid(3, nine, { hit: allNine, power: [4, 3] }),
+            ),
+            "같은 동물로 꺾인 두 줄을 만들면 폭탄이 생겨요. 폭탄을 함께 맞추면 주변 아홉 칸이 터져요.",
+            "폭탄도 같이 맞추면 주변 9칸이 팡!",
+          ),
+          example(
+            "한 줄에 5마리면 <b>무지개!</b>",
+            pair(grid(5, [4, 4, 4, 4, 4]), grid(2, [4, 1], { power: [0, 4], pick: [0, 1] }), "rainbow"),
+            "무지개가 달린 병아리를 토끼와 바꾸면 판 위의 모든 토끼가 터져요.",
+            "토끼와 바꾸면 토끼가 모두 팡!",
+          ),
+        ],
+      },
+    ];
+  }
   // Original short cues, synthesized locally. One context and one output bus per game.
   function createMix(ctx) {
     const master = ctx.createGain(),
@@ -243,28 +368,20 @@ window.AnimalPang = (() => {
 <div class="actions"><button class="history" type="button">기록·순위</button><button class="share" type="button" disabled>카톡 공유</button></div>
 <button type="button" class="again">한 판 더</button>
 </section></div>
-<div class="manual" hidden><section class="helpbox" role="dialog" aria-label="동물팡 놀이 방법">
-<h3>동물팡 하는 법</h3>
-<p class="intro">옆 동물과 바꿔 가로·세로 3마리를 맞춰요.</p>
-<section class="skillguide">
-<h4><span>만드는 법</span><span>터지는 범위</span></h4>
-<ul>${skillRows}</ul>
-<p class="exception">표시가 붙은 동물을 함께 맞춰요.<br>무지개는 옆 동물과 바꾸면 돼요.</p>
-</section>
-<ul class="extras">
-<li><b>네모 2×2</b><span>황금칸부터 2칸 더 터져요.</span></li>
-<li><b>황금칸</b><span>6칸을 깨면 단계별 보너스!</span></li>
-<li><b>피버</b><span>30마리 터뜨리면 다음 3번은 2배!</span></li>
-<li><b>냥펀치</b><span>원하는 곳 3×3칸을 한 판에 한 번!</span></li>
-</ul>
-<button type="button" class="got">알겠어요</button>
-</section></div>
+<dialog class="manual" aria-label="동물팡 놀이 방법">
+  <div class="helpbox">
+    <header><b>놀이 방법 <span class="lesson-count"></span></b><button type="button" class="got">닫기<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></header>
+    <div class="lesson-steps" aria-hidden="true"></div>
+    <div class="lesson-content" aria-live="polite" aria-atomic="true"></div>
+    <footer><button type="button" class="lesson-back">이전</button><button type="button" class="lesson-next">다음</button></footer>
+  </div>
+</dialog>
 </div>
 <div class="bottom">
 <button class="punch" type="button" aria-pressed="false" aria-label="냥펀치 한 번, 원하는 곳을 중심으로 3칸씩 폭발"><span><svg viewBox="0 0 32 30" aria-hidden="true"><ellipse cx="5" cy="12" rx="4" ry="5" transform="rotate(-20 5 12)"/><ellipse cx="12" cy="6" rx="4" ry="5"/><ellipse cx="21" cy="6" rx="4" ry="5"/><ellipse cx="28" cy="12" rx="3.6" ry="5" transform="rotate(22 28 12)"/><path d="M5 24Q5 20 11 16C14 10 19 10 22 16Q28 20 28 24Q28 31 19 28L15 27Q5 31 5 24"/></svg><b>냥펀치</b></span></button>
 <div class="msg" role="status" aria-live="polite">밀어서 같은 동물 3마리!</div>
 <button class="tip" type="button" id="pd-hint" aria-label="힌트"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#ffd557" d="M9 17C9 14 5 14 5 9A7 7 0 1 1 19 9C19 14 15 14 15 17Z"/><path d="M10 21H14M12 16V11M10 9L12 11L14 9"/></svg></button>
-<button class="guide" type="button" aria-label="놀이 방법"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 4 3q-1 .35-1 2M12 17h.01"/></svg></button>
+<button class="guide" type="button" aria-haspopup="dialog" aria-label="놀이 방법"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 4 3q-1 .35-1 2M12 17h.01"/></svg></button>
 </div>
 </div>
 <dialog class="restart-box" aria-labelledby="restart-title" aria-describedby="restart-note">
@@ -350,6 +467,7 @@ window.AnimalPang = (() => {
       lifetime.abort();
       if (dialog.open) dialog.close();
       if (restartBox.open) restartBox.close();
+      if (manual.open) manual.close();
       silence();
       hideAward();
       host.replaceChildren();
@@ -422,6 +540,7 @@ window.AnimalPang = (() => {
       $(".retry").hidden = true;
       if (dialog.open) dialog.close();
       if (restartBox.open) restartBox.close();
+      if (manual.open) manual.close();
       $(".loading span").textContent = "오늘의 동물팡을 준비하고 있어요.";
       try {
         const data = await request();
@@ -430,11 +549,9 @@ window.AnimalPang = (() => {
         clock = formatDay();
         if (data.day !== data.today || data.seed !== Number(data.day.replaceAll("-", "")))
           throw Error("seed");
-        manual.hidden = true;
         begin(data.seed, read());
         field.hidden = false;
         loading.hidden = true;
-        $(".bottom").inert = false;
         if (run.moves.length) syncRun();
         else scheduleStatus();
         stopTimer = setInterval(() => {
@@ -490,7 +607,7 @@ window.AnimalPang = (() => {
     }
     function renderRestart() {
       restart.hidden = !game.left;
-      restart.disabled = locked || !manual.hidden || !run.moves.length || !game.left || sharing;
+      restart.disabled = locked || !run.moves.length || !game.left || sharing;
       if (!restartBox.open) return;
       const status = $(".restart-status");
       status.hidden = !pending && !failed;
@@ -700,7 +817,6 @@ window.AnimalPang = (() => {
       manual = $(".manual"),
       punch = $(".punch");
     const names = ["고양이", "토끼", "개구리", "코끼리", "병아리", "판다"];
-    const art = (t) => '<i class="pet p' + t + '" aria-hidden="true"></i>';
     $(".result-art").innerHTML = art(0) + art(5) + art(1);
 
     const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1303,7 +1419,7 @@ window.AnimalPang = (() => {
       return Math.max(0, ...powers);
     }
     replay.onclick = () => {
-      if (locked || !lastAward || !game.left || !manual.hidden) return;
+      if (locked || !lastAward || !game.left || manual.open) return;
       const toggle = replay.dataset.review === "on" && !ticket.hidden;
       hideAward();
       replay.dataset.review = toggle ? "off" : "on";
@@ -1349,7 +1465,7 @@ window.AnimalPang = (() => {
       if (
         locked ||
         !game.left ||
-        !manual.hidden ||
+        manual.open ||
         !valid() ||
         needsNewDay() ||
         (!stamp && !adjacent(i, j)) ||
@@ -1558,7 +1674,7 @@ window.AnimalPang = (() => {
       }
     }
     function tap(i) {
-      if (locked || !game.left || !manual.hidden) return;
+      if (locked || !game.left || manual.open) return;
       hideAward();
       unlockSound();
       if (armed) return swap(i, i, true);
@@ -1669,7 +1785,7 @@ window.AnimalPang = (() => {
       if (saved) begin(server.seed, null);
     };
     punch.onclick = () => {
-      if (locked || !game.left || game.used || !manual.hidden) return;
+      if (locked || !game.left || game.used || manual.open) return;
       choose();
       hideAward();
       unlockSound();
@@ -1677,29 +1793,49 @@ window.AnimalPang = (() => {
       if (armed) playCue("arm");
       msg.textContent = armed ? "터뜨릴 곳을 눌러요!" : help;
     };
-    function showHelp(on) {
-      if (locked || !game.left) return;
+    const guide = $(".guide"),
+      back = $(".lesson-back"),
+      next = $(".lesson-next"),
+      content = $(".lesson-content");
+    let lessons,
+      page = 0;
+    function showLesson(index) {
+      page = index;
+      const { title, note, examples } = lessons[page];
+      $(".lesson-count").textContent = page + 1 + " / " + lessons.length;
+      $(".lesson-steps").innerHTML = lessons
+        .map((_, i) => (i <= page ? "<i class='lit'></i>" : "<i></i>"))
+        .join("");
+      content.dataset.page = page + 1;
+      content.innerHTML = `<h3>${title}</h3>${note ? "<p>" + note + "</p>" : ""}<div class="examples">${examples.join("")}</div>`;
+      content.scrollTop = 0;
+      back.hidden = page === 0;
+      next.textContent = page === lessons.length - 1 ? "게임으로" : "다음";
+      if (back.hidden && host.activeElement === back) next.focus({ preventScroll: true });
+    }
+    guide.onclick = () => {
+      if (locked || !game.left || needsNewDay()) return;
+      press = null;
       choose();
       arm(false);
-      press = null;
       hideAward();
-      manual.hidden = !on;
-      renderRestart();
-      board.inert = on;
-      $(".bottom").inert = on;
-      if (on) $(".got").focus({ preventScroll: true });
-      else {
-        $(".guide").focus({ preventScroll: true });
-        msg.textContent = help;
-      }
-    }
-    $(".guide").onclick = () => showHelp(true);
-    $(".got").onclick = () => showHelp(false);
-    manual.onclick = (e) => {
-      if (e.target === manual) showHelp(false);
+      msg.textContent = help;
+      lessons ??= guidePages($("#pd-hint svg").outerHTML, $(".punch svg").outerHTML);
+      showLesson(0);
+      manual.showModal();
+      next.focus({ preventScroll: true });
+    };
+    $(".got").onclick = () => manual.close();
+    back.onclick = () => {
+      if (page > 0) showLesson(page - 1);
+    };
+    next.onclick = () => {
+      if (page + 1 < lessons.length) showLesson(page + 1);
+      else manual.close();
     };
     manual.onkeydown = (e) => {
-      if (e.key === "Escape") showHelp(false);
+      if (e.key === "ArrowLeft" && page > 0) showLesson(page - 1);
+      if (e.key === "ArrowRight" && page < lessons.length - 1) showLesson(page + 1);
     };
 
     load();
