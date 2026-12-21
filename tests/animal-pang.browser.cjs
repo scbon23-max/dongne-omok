@@ -789,6 +789,140 @@ test("Fever music respects dialogs, mute, iPhone app switches and restart", asyn
   assert.equal(await page.evaluate(() => window.tracks.length), 5);
   assert.deepEqual(errors, []);
 });
+test("Sound warning retries on one speaker tap and the next normal tap mutes", async (t) => {
+  const { page, sound, signal, errors } = await soundPhone(t, true);
+  await sound.tap();
+  await page.evaluate(() => {
+    window.realOutput = window.AudioContext;
+    window.AudioContext = class {
+      constructor() {
+        throw new Error("device busy");
+      }
+    };
+  });
+  await sound.tap();
+  assert.ok(await sound.evaluate((el) => el.classList.contains("waiting")));
+  await page.evaluate(() => {
+    window.AudioContext = window.realOutput;
+  });
+  await sound.tap();
+  assert.equal(await sound.getAttribute("aria-pressed"), "true");
+  await signal();
+  assert.ok(await sound.evaluate((el) => !el.classList.contains("waiting")));
+  assert.equal(await page.evaluate(() => localStorage.getItem("animal-pang-sound:fixture")), "on");
+  await sound.tap();
+  assert.equal(await sound.getAttribute("aria-pressed"), "false");
+  assert.deepEqual(errors, []);
+});
+test("Sound isolates a broken effect from active iPhone fever music", async (t) => {
+  const { page, hint, sound, errors } = await enterFever(t);
+  await page.evaluate(() => {
+    const ctx = window.contexts.at(-1);
+    const make = ctx.createOscillator.bind(ctx);
+    ctx.createOscillator = () => {
+      ctx.createOscillator = make;
+      throw new Error("one bad voice");
+    };
+  });
+  await hint.tap();
+  assert.ok(await sound.evaluate((el) => !el.classList.contains("waiting")));
+  assert.equal(await page.evaluate(() => window.liveTracks().length), 1);
+  const count = await page.evaluate(() => window.toneCount);
+  await hint.tap();
+  assert.ok((await page.evaluate(() => window.toneCount)) > count);
+  assert.equal(await page.evaluate(() => window.contexts.length), 1);
+  assert.deepEqual(errors, []);
+});
+test("Sound recovers a frozen iPhone fever clock without another tap or a new context", async (t) => {
+  const { page, signal, sound, errors } = await enterFever(t);
+  await page.waitForTimeout(950);
+  await page.evaluate(async () => {
+    const ctx = window.contexts.at(-1),
+      resume = ctx.resume.bind(ctx);
+    await ctx.suspend();
+    Object.defineProperty(ctx, "state", { value: "running", configurable: true });
+    window.frozenAt = ctx.currentTime;
+    ctx.resume = () => {
+      delete ctx.state;
+      return resume();
+    };
+  });
+  await page.waitForFunction(() => window.contexts[0].currentTime > window.frozenAt + 0.25, null, {
+    timeout: 3600,
+  });
+  await signal();
+  assert.equal(await page.evaluate(() => window.liveTracks().length), 1);
+  assert.equal(await page.evaluate(() => window.contexts.length), 1);
+  assert.ok(await sound.evaluate((el) => !el.classList.contains("waiting")));
+  assert.deepEqual(errors, []);
+});
+test("Sound keeps the foreground iPhone session across a temporary interruption", async (t) => {
+  const { page, sound, hint, signal, errors } = await soundPhone(t, true);
+  await sound.tap();
+  await sound.tap();
+  await signal();
+  await page.evaluate(async () => {
+    const ctx = window.contexts.at(-1),
+      resume = ctx.resume.bind(ctx);
+    await ctx.suspend();
+    Object.defineProperty(ctx, "state", { value: "interrupted", configurable: true });
+    ctx.resume = () => {
+      delete ctx.state;
+      return resume();
+    };
+    ctx.dispatchEvent(new Event("statechange"));
+  });
+  await hint.tap();
+  await signal();
+  assert.equal(await page.evaluate(() => navigator.audioSession.type), "playback");
+  assert.equal(await page.evaluate(() => window.contexts.length), 2);
+  await sound.tap();
+  assert.equal(await page.evaluate(() => navigator.audioSession.type), "auto");
+  assert.deepEqual(errors, []);
+});
+test("Sound restores suspended foreground music but abandons a pending restart on app switch", async (t) => {
+  const { page, hint, signal, sound, errors } = await enterFever(t);
+  await page.waitForTimeout(600);
+  await page.evaluate(async () => {
+    const ctx = window.contexts[0];
+    await ctx.suspend();
+  });
+  await page.waitForFunction(() => window.tracks.length === 2 && window.liveTracks().length === 1);
+  await signal();
+  await page.waitForTimeout(900);
+  await page.evaluate(async () => {
+    const ctx = window.contexts[0];
+    await ctx.suspend();
+    Object.defineProperty(ctx, "state", { value: "running", configurable: true });
+    ctx.suspend = () =>
+      new Promise((resolve) => {
+        window.continueReset = resolve;
+      });
+    ctx.resume = () => {
+      window.unexpectedResume = true;
+      return Promise.resolve();
+    };
+  });
+  await page.waitForFunction(() => !!window.continueReset);
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("pagehide"));
+    // Remove the simulated frozen state before checking the native close result.
+    delete window.contexts[0].state;
+    window.dispatchEvent(new Event("pageshow"));
+    window.continueReset();
+  });
+  await page.waitForTimeout(1350);
+  assert.equal(await page.evaluate(() => !!window.unexpectedResume), false);
+  assert.equal(await page.evaluate(() => window.contexts[0].state), "closed");
+  assert.equal(await page.evaluate(() => window.hasSignal()), false);
+  assert.equal(await page.evaluate(() => window.liveTracks().length), 0);
+  assert.equal(await page.evaluate(() => window.contexts.length), 1);
+  await hint.tap();
+  await signal();
+  await sound.tap();
+  await page.waitForFunction(() => window.liveTracks().length === 0);
+  assert.deepEqual(errors, []);
+});
 test("Sound on a slow mobile output still plays the requested hint when the audio clock starts", async (t) => {
   const { page, hint, signal, errors } = await soundPhone(t, true);
   await page.waitForTimeout(800);

@@ -328,7 +328,18 @@ window.AnimalPang = (() => {
           break;
       }
     }
-    return { play: cue, disconnect: () => limiter.disconnect() };
+    return {
+      play(kind, options) {
+        try {
+          cue(kind, options);
+        } catch {
+          // A single bad source or panner must not tear down the music and output.
+          // If even a plain tone fails, let the output recovery path take over.
+          tone(ctx.currentTime + 0.01, 660, 0.13, 0.055);
+        }
+      },
+      disconnect: () => limiter.disconnect(),
+    };
   }
   // Eight original bars in A minor. Render once: the audio clock loops the samples,
   // so cascades, slow frames and pauses between moves don't alter the rhythm.
@@ -463,6 +474,7 @@ window.AnimalPang = (() => {
     let enabled = true,
       asleep = document.hidden;
     let audio, master, mix, queued, waking, watchdog;
+    let cycled = false;
     let epoch = 0,
       mediaSession = null;
     // Only an explicit tap to enable sound may request exclusive media playback.
@@ -498,7 +510,7 @@ window.AnimalPang = (() => {
       button.setAttribute("aria-pressed", String(enabled));
       button.classList.toggle("waiting", waiting);
       button.title = waiting
-        ? "소리 연결 대기 중 · 다음 터치에 다시 시도해요"
+        ? "소리 다시 연결 · 스피커를 눌러 주세요"
         : enabled
           ? "효과음과 피버 음악 끄기"
           : "효과음과 피버 음악 켜기";
@@ -520,6 +532,7 @@ window.AnimalPang = (() => {
         feverLeft > 0 &&
         audio?.state === "running" &&
         mix &&
+        !waking &&
         !field.hidden &&
         !panels.some((p) => p.open)
       );
@@ -543,6 +556,7 @@ window.AnimalPang = (() => {
           if (!canPlayMusic()) return;
           track = startMusic(audio, master, song);
           track.tempo(feverLeft);
+          watchClock(audio, true);
         })
         .catch(() => {
           songPromise = null;
@@ -567,6 +581,7 @@ window.AnimalPang = (() => {
     }
     function release() {
       clearOutput();
+      cycled = false;
       const old = audio;
       audio = master = null;
       if (old) old.onstatechange = null;
@@ -588,6 +603,46 @@ window.AnimalPang = (() => {
         display(true);
       }
     }
+    // A visible iPhone can still report "running" when its audio clock stalls.
+    // Try restarting the existing, gesture-authorized output before replacing it.
+    async function restartClock(ctx, cue) {
+      clearOutput();
+      cycled = true;
+      queued = cue;
+      const reset = (waking = { cycling: true });
+      const current = () => active() && audio === ctx && waking === reset;
+      watchdog = setTimeout(() => {
+        if (current()) recover(ctx, true);
+      }, 1200);
+      try {
+        await ctx.suspend();
+        if (!current()) return;
+        await ctx.resume();
+        if (current()) ready(ctx, true);
+      } catch {
+        if (current()) recover(ctx, true);
+      }
+    }
+    function watchClock(ctx, retry, cue = null, interval = 400) {
+      if (watchdog || waking || !active() || audio !== ctx) return;
+      const start = ctx.currentTime;
+      watchdog = setTimeout(() => {
+        watchdog = null;
+        if (audio !== ctx || !active() || waking) return;
+        if (ctx.currentTime > start && ctx.state === "running") {
+          cycled = false;
+          // Only keep checking while an actual music loop is playing.
+          if (track) watchClock(ctx, true, null, 750);
+          return;
+        }
+        if (ios && retry && !cycled && ctx.state === "running") {
+          restartClock(ctx, cue);
+          return;
+        }
+        if (ctx.state === "running") queued = cue;
+        recover(ctx, retry);
+      }, interval);
+    }
     function ready(ctx, retry) {
       if (!active() || audio !== ctx || ctx.state !== "running") return;
       if (waking) {
@@ -597,29 +652,19 @@ window.AnimalPang = (() => {
       try {
         mix ??= createMix(ctx, master);
         const cue = queued;
-        queued = null;
         // Allow a direct tap to wait for a slow device. Old cascade sounds expire sooner.
         const maxAge = cue?.name === "hint" || cue?.name === "on" ? 1200 : 400;
         if (cue && performance.now() - cue.at < maxAge) mix.play(cue.name, cue.options);
+        queued = null;
         if (feverLeft && !track) syncMusic();
         if (button.classList.contains("waiting")) display();
-        // Some mobile browsers report "running" while the audio clock is frozen.
-        // Probe only on use, with one replacement at most and no permanent polling.
-        if (!watchdog) {
-          const start = ctx.currentTime;
-          watchdog = setTimeout(() => {
-            watchdog = null;
-            if (audio !== ctx || !active() || ctx.currentTime > start) return;
-            if (ctx.state === "running") queued = cue;
-            recover(ctx, retry);
-          }, 320);
-        }
+        watchClock(ctx, retry, cue);
       } catch {
-        recover(ctx, false);
+        recover(ctx, retry);
       }
     }
     function wake(retry = true, gesture = false) {
-      if (!active()) return;
+      if (!active() || waking?.cycling) return;
       try {
         if (audio?.state === "closed") {
           const cue = queued;
@@ -632,13 +677,33 @@ window.AnimalPang = (() => {
           master = audio.createGain();
           master.connect(audio.destination);
           audio.onstatechange = (event) => {
-            if (event.target !== audio) return;
-            if (ios && audio.state === "interrupted" && !waking) pause();
-            else if (waking && audio.state === "running") ready(audio, waking.retry);
+            if (event.target !== audio || !active() || waking?.cycling) return;
+            if (waking && audio.state === "running") ready(audio, waking.retry);
+            else if (ios && !waking) {
+              if (audio.state === "interrupted" || audio.state === "suspended") {
+                // An interruption while playing is not necessarily an app switch.
+                // Keep the user's output and drop only unfinished notes.
+                const resume = audio.state === "suspended" && armedMusic && mix && !cycled;
+                epoch++;
+                clearOutput();
+                if (resume) {
+                  cycled = true;
+                  wake();
+                } else display(true);
+              } else if (audio.state === "running" && !mix && armedMusic) {
+                ready(audio, true);
+              }
+            }
           };
         }
         const ctx = audio;
-        if (ios && gesture) prime(ctx);
+        if (ios && gesture) {
+          try {
+            prime(ctx);
+          } catch {
+            /* resume can work without a silent frame */
+          }
+        }
         if (ctx.state === "running") return ready(ctx, retry);
         if (waking && !gesture) return;
         // A touch can authorize a pending resume. Repeated taps must not extend the timeout.
@@ -695,7 +760,8 @@ window.AnimalPang = (() => {
       if (audio) wake();
     }
     button.onclick = () => {
-      enabled = !enabled;
+      const reconnect = enabled && button.classList.contains("waiting");
+      enabled = reconnect || !enabled;
       try {
         localStorage.setItem(key, enabled ? "on" : "off");
       } catch {}
@@ -1870,18 +1936,15 @@ window.AnimalPang = (() => {
       if (review) return;
       const duration = ignition ? popupMs.fever : special ? popupMs.special : popupMs.normal;
       const fade = reduced() ? 0 : popupMs.fade;
-      ticketTimer = setTimeout(
-        () => {
-          leaveAnimation = animate(
-            ticket,
-            [{ opacity: 1 }, { transform: "translateY(-10px) scale(.96)", opacity: 0 }],
-            fade,
-          );
-          if (leaveAnimation) leaveAnimation.onfinish = hideAward;
-          else hideAward();
-        },
-        duration - fade,
-      );
+      ticketTimer = setTimeout(() => {
+        leaveAnimation = animate(
+          ticket,
+          [{ opacity: 1 }, { transform: "translateY(-10px) scale(.96)", opacity: 0 }],
+          fade,
+        );
+        if (leaveAnimation) leaveAnimation.onfinish = hideAward;
+        else hideAward();
+      }, duration - fade);
     }
     function collectAward(data, step) {
       if (!data.n) {
