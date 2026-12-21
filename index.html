@@ -34,7 +34,7 @@
 })();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
-<meta name="app-build" content="20261221-snack-club-v8">
+<meta name="app-build" content="20261221-snack-book-v9">
 <title>동네 운동회 게임방</title>
 <meta property="og:type" content="website">
 <meta property="og:title" content="동네 운동회 게임방">
@@ -118,7 +118,7 @@
  <div></div><div></div><div></div>
 </div>
 <div id="network" role="status" hidden><span id="notice"></span><button id="retry" type="button">다시 연결</button></div>
-<div class="bar"><span>찾은 간식 <b id="found">0 / 3</b></span><span>시도 <b id="tries">0회</b></span><button id="rules">놀이 방법 <span>?</span></button></div>
+<div class="bar"><span>찾은 간식 <b id="found">0 / 3</b></span><span>시도 <b id="tries">0회</b></span><button id="open-book" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>도감</button><button id="rules">놀이 방법 <span>?</span></button></div>
 <span class="sr-status" role="status" id="food-status"></span>
 <div class="grid" id="grid" role="group" aria-label="가로 7칸 세로 9칸"></div>
 <button class="main" id="result" hidden>오늘의 결과 보기</button>
@@ -131,6 +131,24 @@
   <p>숫자는 가장 가까운 간식까지의 거리!</p>
   <div class="steps" aria-label="오른쪽으로 두 칸 가면 발견"><b>2</b>→<b>1</b>→<b>🎁</b></div>
   <p>상하좌우로 세고, 적은 시도로 3개 찾기!</p>
+ </div>
+ </section>
+ <section id="book" hidden>
+ <div id="book-index" hidden>
+  <div class="book-banner">
+   <div class="row"><strong id="book-count"></strong><span id="book-total"></span></div>
+   <progress id="book-meter" aria-label="수집한 종류"></progress>
+  </div>
+  <div class="book-tabs"><button id="book-all">전체</button><button id="book-owned">찾은 간식</button></div>
+  <div id="book-grid"></div>
+ </div>
+ <p role="status" id="book-state"></p><button id="book-retry" hidden>다시 시도</button>
+ <div id="book-detail" hidden>
+  <div id="book-icon"></div><h3 id="book-name"></h3><b id="book-times"></b>
+  <dl><div><dt>처음 발견</dt><dd id="book-first"></dd></div>
+  <div><dt>최근 발견</dt><dd id="book-last"></dd></div>
+  <div><dt>가장 빨리 찾은 기록</dt><dd id="book-best"></dd></div></dl>
+  <button id="book-return" class="main">도감으로 돌아가기</button>
  </div>
  </section>
  <section id="records" hidden>
@@ -152,7 +170,7 @@
  <div id="share" aria-label="공유할 결과" hidden></div>
  <button class="main" id="club-share" type="button" disabled hidden>운동회 톡방에 공유</button>
  <p id="feedback" role="status"></p>
- <div class="finish-links"><button id="result-rank">기록·순위</button><button class="trial-start" hidden>테스트 시작</button></div>
+ <div class="finish-links"><button id="result-book">내 도감</button><button id="result-rank">기록·순위</button><button class="trial-start" hidden>테스트 시작</button></div>
  </section>
 </dialog>
 </template>

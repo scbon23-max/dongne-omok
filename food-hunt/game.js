@@ -44,6 +44,7 @@ window.FoodHunt = (function () {
       clearTimeout(prizeTimer);
       request?.abort();
       cancelRank();
+      cancelBook();
       clearShare();
       window.removeEventListener("online", resume);
       document.removeEventListener("visibilitychange", resume);
@@ -59,7 +60,14 @@ window.FoodHunt = (function () {
     screen.addEventListener("keydown", onKey);
     $("back").onclick = leave;
     $("back").focus({ preventScroll: true });
-    const names=['김밥','치킨','딸기 케이크'];
+    const names=[
+      '김밥','치킨','딸기 케이크',
+      '떡볶이','붕어빵','호떡','어묵꼬치','순대','타코야끼','계란빵','닭꼬치','소떡소떡','군밤',
+      '햄버거','피자','감자튀김','핫도그','샌드위치','치즈볼','타코','나초','팝콘','프레첼',
+      '도넛','마카롱','크루아상','초코칩 쿠키','아이스크림콘','푸딩','초콜릿','와플','컵케이크','팥빙수',
+      '라면','짜장면','초밥','삼겹살','비빔밥','돈까스','만두','스파게티','쌀국수','오므라이스',
+      '딸기','수박','복숭아','포도','바나나','파인애플','체리','군고구마','버블티','딸기우유'
+    ];
     const slots=[...root.querySelectorAll('.menu div')];
     let data, pending=null, busy=false, blocked=false, failures=0;
     let practice=null, available=null, firstTap=null;
@@ -89,7 +97,7 @@ window.FoodHunt = (function () {
       icon.className='art f'+food;
       icon.setAttribute('aria-hidden','true');
       const fallback=document.createElement('span');
-      fallback.textContent=['🍙','🍗','🍰'][food];
+      fallback.textContent=['🍙','🍗','🍰'][food] || '🍽️';
       const image=document.createElement('img');
       image.alt='';
       image.draggable=false;
@@ -98,7 +106,14 @@ window.FoodHunt = (function () {
       };
       image.onerror=()=>icon.classList.remove('ready');
       icon.append(fallback,image);
-      image.src=spriteURL;
+      if(food<3)image.src=spriteURL;
+      else{
+        const tile=(food-3)%10;
+        image.className='sheet';
+        image.style.transform='translate('+(-20*(tile%5))+'%,'+(tile<5?0:-50)+'%)';
+        const page=1+Math.floor((food-3)/10);
+        image.src=new URL(api.assetUrl('food-hunt/snacks-'+page+'.webp'),document.baseURI).href;
+      }
       return icon;
     }
     function hits(){return data.opened.filter(c=>c.food!==undefined)}
@@ -144,7 +159,7 @@ window.FoodHunt = (function () {
     }
     function modal(id,title){
       if(id!=='finish')clearShare();
-      ['records','help','finish'].forEach(k=>$(k).hidden=k!==id);
+      ['book','records','help','finish'].forEach(k=>$(k).hidden=k!==id);
       $('title').textContent=title;
       if(!$('popup').open)$('popup').showModal();
     }
@@ -155,7 +170,7 @@ window.FoodHunt = (function () {
       root.querySelector('.plate').replaceChildren(...hits().map(c=>art(c.food)));
       $('club-share').hidden=$('share').hidden=!!practice;
       $('feedback').textContent='';
-      $('result-rank').hidden=!!practice;
+      $('result-book').hidden=$('result-rank').hidden=!!practice;
       if(practice){
         $('score').textContent=(testing?'테스트 완주 · ':'연습판 완주 · ')+n+'회';
         modal('finish',testing?'테스트 성공!':'연습 성공!');
@@ -222,6 +237,85 @@ window.FoodHunt = (function () {
     $('result').onclick=finish;
     $('rules').onclick=()=>modal('help','간식 찾는 법');
     $('close').onclick=()=>$('popup').close();
+    let bookRequest=null, collection=new Map(), ownedOnly=false;
+    function cancelBook(){
+      bookRequest?.abort();
+      bookRequest=null;
+    }
+    function renderBook(){
+      const owned=collection.size;
+      const total=[...collection.values()].reduce((sum,x)=>sum+x.total,0);
+      $('book-count').textContent=owned+' / '+names.length+'종';
+      $('book-total').textContent='누적 '+total+'개';
+      $('book-meter').max=names.length;
+      $('book-meter').value=owned;
+      $('book-all').setAttribute('aria-pressed',String(!ownedOnly));
+      $('book-owned').setAttribute('aria-pressed',String(ownedOnly));
+      const list=$('book-grid');
+      list.replaceChildren();
+      const order=names.map((_,i)=>i);
+      if(ownedOnly)order.sort((a,b)=>(collection.get(b)?.total||0)-(collection.get(a)?.total||0));
+      for(const id of order){
+        const item=collection.get(id);
+        if(!item && ownedOnly)continue;
+        const card=document.createElement(item?'button':'div');
+        card.className='sticker'+(item?'':' locked');
+        const name=document.createElement('strong'),count=document.createElement('span');
+        name.textContent=item?names[id]:'미발견';
+        count.textContent=item?item.total+'회':'#'+String(id+1).padStart(2,'0');
+        card.append(art(id),name,count);
+        if(item)card.onclick=()=>{
+          $('book-index').hidden=true;
+          $('book-detail').hidden=false;
+          $('book-icon').replaceChildren(art(id));
+          $('book-name').textContent=names[id];
+          $('book-times').textContent=item.total+'회 발견';
+          $('book-first').textContent=item.first_day;
+          $('book-last').textContent=item.last_day;
+          $('book-best').textContent=item.best+'번째 선택';
+          $('book-return').onclick=()=>{
+            $('book-detail').hidden=true;
+            $('book-index').hidden=false;
+            card.focus({preventScroll:true});
+          };
+          $('book-return').focus({preventScroll:true});
+        };
+        list.appendChild(card);
+      }
+      list.scrollTop=0;
+      $('book-state').textContent=owned?'':'공식 판에서 간식을 찾으면 여기에 모여요.';
+    }
+    $('book-all').onclick=()=>{ownedOnly=false;renderBook()};
+    $('book-owned').onclick=()=>{ownedOnly=true;renderBook()};
+    async function openBook(){
+      if(!data || practice || testing || blocked || busy || pending || !$('celebrate').hidden)return;
+      cancelBook();
+      const ctrl=new AbortController();
+      bookRequest=ctrl;
+      $('book-grid').replaceChildren();
+      $('book-detail').hidden=$('book-index').hidden=$('book-retry').hidden=true;
+      $('book-state').textContent='도감을 여는 중…';
+      modal('book','내 간식 도감');
+      const timeout=setTimeout(()=>ctrl.abort(),8000);
+      try{
+        const response=await api.collection(ctrl.signal);
+        if(bookRequest!==ctrl || disposed || !$('popup').open)return;
+        collection=new Map(response.items.map(it=>[it.id,it]));
+        ownedOnly=false;
+        $('book-index').hidden=false;
+        renderBook();
+      }catch(error){
+        if(bookRequest!==ctrl || disposed)return;
+        $('book-state').textContent=error.message==='account'?'다시 로그인해 주세요.':'도감을 불러오지 못했어요.';
+        $('book-retry').hidden=false;
+      }finally{
+        clearTimeout(timeout);
+        if(bookRequest===ctrl)bookRequest=null;
+      }
+    }
+    $('open-book').onclick=$('result-book').onclick=$('book-retry').onclick=openBook;
+    $('popup').addEventListener('close',()=>{if(!$('popup').open)cancelBook()});
+
     // The server computes ranks for a single Korean calendar day. Ignore outdated replies.
     let rankRequest=null, selectedDay=null, previousDay=null, nextDay=null;
     function cancelRank(){
@@ -319,6 +413,7 @@ window.FoodHunt = (function () {
     const trialButtons=[...root.querySelectorAll('.trial-start')];
     let trialBusy=false, trialFailed=false, lastLayout=null;
     function updateTrial(){
+      $('open-book').disabled=!data || !!practice || busy || !!pending || blocked || trialBusy;
       const allowed=api.canTest===true && !!data && (!practice || testing) && !blocked;
       $('trial-panel').hidden=!allowed;
       $('trial-panel').classList.toggle('is-test',testing);
@@ -434,7 +529,10 @@ window.FoodHunt = (function () {
     $('celebrate').onclick=dismissPrize;
 
     // A practice board has no account, score submission or shared daily targets.
+    let sampleFoods;
     function startPractice(verifiedLayout){
+      const ids=names.map((_,id)=>id);
+      sampleFoods=Array.from({length:3},()=>ids.splice(Math.floor(Math.random()*ids.length),1)[0]);
       if(verifiedLayout)practice=verifiedLayout.slice();
       else {
         const deck=Array.from({length:cellCount},(_,i)=>i);
@@ -448,10 +546,10 @@ window.FoodHunt = (function () {
       const left=practice.filter(n=>!moves.includes(n));
       const dist=(a,b)=>Math.abs(a%columns-b%columns)+Math.abs(Math.floor(a/columns)-Math.floor(b/columns));
       data.done=!left.length;
-      data.opened=moves.map(n=>practice.includes(n)?{i:n,food:practice.indexOf(n)}:
+      data.opened=moves.map(n=>practice.includes(n)?{i:n,food:sampleFoods[practice.indexOf(n)]}:
         {i:n,d:Math.min(...(left.length?left:[i]).map(t=>dist(n,t)))});
       draw();
-      if(practice.includes(i))showPrize(practice.indexOf(i));
+      if(practice.includes(i))showPrize(sampleFoods[practice.indexOf(i)]);
     }
     function notice(text,action){
       $('network').hidden=!text;
@@ -460,6 +558,8 @@ window.FoodHunt = (function () {
       $('retry').textContent=action||'';
     }
     function adopt(next,move){
+      // Older servers and tabs used the board slot as the artwork ID.
+      for(const hit of next.opened)if(hit.snack!==undefined)hit.food=hit.snack;
       const changed=data && !practice && next.day!==data.day;
       const fresh=move && move.day===next.day && next.opened.find(c=>c.i===move.i);
       if(changed || practice)$('popup').close();
@@ -544,7 +644,7 @@ window.FoodHunt = (function () {
       if(document.hidden || disposed || blocked || trialBusy || trialFailed)return;
       retryStyle();
       for(const image of root.querySelectorAll('.art:not(.ready) img')){
-        if(image.complete && !image.naturalWidth)image.src=spriteURL;
+        if(image.complete && !image.naturalWidth)image.src=image.src;
       }
       if(!testing && !available)load();
     }

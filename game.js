@@ -670,6 +670,9 @@
       play: function (day, cell, signal) {
         return foodRequest("food_hunt_daily", { p_day: day, p_cell: cell }, signal);
       },
+      collection: function (signal) {
+        return foodRequest("food_hunt_collection", {}, signal);
+      },
       share: function (day, send, signal) {
         return foodRequest("food_hunt_share", { p_day: day, p_send: send === true }, signal);
       },

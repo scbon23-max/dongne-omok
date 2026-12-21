@@ -68,7 +68,7 @@ main:has(#trial-panel:not([hidden])) .grid{--chrome:274px}
 .tile.closed:after{content:"";width:7%;aspect-ratio:1;border-radius:50%;position:absolute;top:25%;right:25%;background:currentColor}
 @media(hover:hover){.closed:not(.faded):hover{background:#456e82;color:white}}
 .tile.open{color:#365464;background:#eaf0f2;box-shadow:inset 0 -2px #bdcdd4;font:900 clamp(17px,5.4vw,23px) var(--poster);font-variant-numeric:tabular-nums}
-.tile.d1{background:var(--orange);color:white;box-shadow:inset 0 -2px #b83c10}
+.tile.d1{background:#c5410d;color:white;box-shadow:inset 0 -2px #b83c10}
 .tile.d2{background:#ffdaa4;color:#853511;box-shadow:inset 0 -2px #eda65b}
 .tile.hit{background:#fff5cd;box-shadow:inset 0 -2px #efbd55}
 .tile.hit .art{width:95%}
@@ -156,3 +156,40 @@ small{display:block;font-size:12px;color:var(--muted);margin-top:10px}
  @keyframes caption {from{opacity:0;transform:translateY(18px)}}
  @keyframes scatter {0%{opacity:0;transform:scale(.3)}15%,80%{opacity:1}100%{opacity:0;transform:translate(var(--x),var(--y)) rotate(var(--r))}}
 }
+
+/* Five ten-sticker sheets. Shift the image inside the same square used by the original trio. */
+.art img.sheet{width:500%;height:200%;max-width:none;object-fit:fill}
+#open-book{display:inline-flex;align-items:center;gap:4px;min-height:33px;padding:0 9px;border:1.5px solid var(--ink);background:#ffda74;border-radius:10px;color:var(--ink);font-weight:850;font-size:13px;white-space:nowrap}
+#open-book svg{width:16px;height:16px;stroke:currentColor;stroke-width:2;stroke-linejoin:round;fill:none}
+#popup:has(#book:not([hidden])){width:min(95%,420px);padding:8px 14px 15px;overscroll-behavior:contain}
+#book-index{display:flex;flex-direction:column;max-height:calc(87svh - 86px)}
+.book-banner{padding:12px 16px 14px;border-radius:14px;background:var(--ink);color:white}
+#book-count{font:900 24px/1.2 var(--poster);color:#ffda74}
+#book-total{font-weight:750}
+#book-meter{display:block;margin-top:9px;appearance:none;border:none;width:100%;height:9px;border-radius:10px;overflow:hidden;background:#365361;accent-color:#ffda74}
+#book-meter::-webkit-progress-bar{background:#365361}
+#book-meter::-webkit-progress-value{background:#ffda74;border-radius:10px}
+#book-meter::-moz-progress-bar{background:#ffda74;border-radius:10px}
+.book-tabs{display:flex;gap:6px;padding:10px 0}
+.book-tabs button{flex:1;border-radius:10px;min-height:36px;color:var(--muted);background:#f1e9df}
+.book-tabs button[aria-pressed=true]{background:var(--orange);color:white;box-shadow:inset 0 0 0 1.5px var(--ink)}
+#book-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;overflow-y:auto;overscroll-behavior:contain;overflow-anchor:none;min-height:0;padding:3px 4px 5px 2px;scroll-padding:4px}
+.sticker{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;padding:8px 1px;background:white;border:1.5px solid var(--ink);border-radius:13px;box-shadow:2px 2px 0 var(--ink);font-size:clamp(11px,3.35vw,14px);line-height:1.25}
+.sticker .art{width:78%;max-width:82px}
+.sticker strong{font-weight:850}
+.sticker>span,#book-times{display:inline-block;padding:2px 9px;border-radius:20px;color:var(--rust);background:#ffead7;font-weight:850;font-size:12px}
+.sticker.locked{color:var(--muted);background:#f0f2f1;border:1.5px dashed #bdcdcf;box-shadow:none}
+.sticker.locked .art{filter:brightness(0);opacity:.19}
+.sticker.locked>span{background:transparent;color:var(--muted);font-size:11px}
+#book-state,#book-retry,#book-detail{text-align:center}
+#book-state{font-size:13px;color:var(--muted);margin:12px 0 0}
+#book-state:empty,#book:has(#book-detail:not([hidden])) #book-state{display:none}
+#book-retry{display:block;margin:4px auto;color:var(--rust)}
+#book-icon{background:radial-gradient(circle closest-side,#ffda74 84%,transparent 85%)}
+#book-icon .art{width:min(55%,28svh)}
+#book-name{font-size:26px;margin:12px 0 6px}
+#book-times{font-size:15px;padding:4px 14px}
+#book-detail dl{padding:10px 13px;border:1.5px solid var(--ink);border-radius:12px;background:#fff}
+#book-detail dl div{display:flex;justify-content:space-between;padding:6px 0;font-size:13px}
+#book-detail dd{font-weight:800;margin:0}
+@media(max-width:360px){.bar{gap:3px;padding:0}#open-book{padding:0 5px;font-size:12px}.finish-links button{padding-inline:3px}.sticker strong{letter-spacing:-.07em}}
