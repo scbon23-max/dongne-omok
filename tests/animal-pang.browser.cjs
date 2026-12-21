@@ -186,3 +186,91 @@ test("Menu visibility, account sessions, ranked results and one-click sharing", 
     await page.close();
   }
 });
+test("Power badges, range previews, reaction sprites and guide fit a small phone", async (t) => {
+  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 610 }, hasTouch: true });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.setDefaultTimeout(6000);
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== "https://offline.test") return route.abort();
+    if (url.pathname === "/")
+      return route.fulfill({
+        contentType: "text/html",
+        body: '<!doctype html><body style="margin:0"><main id="animalgame"></main>',
+      });
+    if (/^\/(animal-pang\/|assets\/|styles.css)/.test(url.pathname))
+      return route.fulfill({ path: path.join(base, url.pathname.slice(1)) });
+    return route.abort();
+  });
+  await page.goto("https://offline.test/");
+  await page.addStyleTag({ path: path.join(base, "styles.css") });
+  for (const file of ["animal-pang/core.js", "animal-pang/game.js"])
+    await page.addScriptTag({ path: path.join(base, file) });
+  await page.evaluate((seed) => {
+    const create = AnimalPangCore.create;
+    AnimalPangCore.create = (day) => {
+      const engine = create(day);
+      if (day === seed) [15, 19, 37, 40].forEach((index, i) => (engine.game.b[index] += engine.K * (i + 1)));
+      return engine;
+    };
+    const data = {
+      day: "2026-12-21",
+      today: "2026-12-21",
+      seed,
+      mine: null,
+      people: [],
+      history: [],
+      status: "unavailable",
+    };
+    AnimalPang.enter(document.querySelector("main"), {
+      assetUrl: (path) => path,
+      nickname: "fixture",
+      leave() {},
+      request: async () => data,
+    });
+  }, seed);
+  const game = page.locator("main"),
+    tiles = game.locator(".tile");
+  await game.locator(".with-reactions").waitFor();
+  assert.equal(await game.locator("h2").innerText(), "동물팡");
+  assert.match(await game.locator("h2").evaluate((el) => getComputedStyle(el).fontFamily), /DongnePoster/);
+  assert.equal(await game.locator(".board svg.badge").count(), 4);
+  for (const [index, size, label] of [
+    [15, 6, "가로 한 줄"],
+    [19, 8, "세로 한 줄"],
+    [37, 8, "3×3칸"],
+    [40, 4, "옆 동물"],
+  ]) {
+    await tiles.nth(index).tap();
+    assert.equal(await game.locator(".tile.aim").count(), size);
+    assert.ok((await game.locator(".power-tip").textContent()).includes(label));
+    await tiles.nth(index).tap();
+    assert.equal(await game.locator(".tile.aim").count(), 0);
+  }
+  await game.locator(".guide").tap();
+  assert.equal(await game.locator(".skillguide .badge").count(), 4);
+  assert.ok(
+    await game
+      .locator(".helpbox")
+      .evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1),
+  );
+  await game.locator(".got").tap();
+  await page.evaluate(() => {
+    const field = document.querySelector("main").shadowRoot;
+    window.sawReaction = false;
+    new MutationObserver(() => {
+      const face = field.querySelector(".reacting .pet");
+      if (face && getComputedStyle(face).backgroundImage.includes("reactions.webp"))
+        window.sawReaction = true;
+    }).observe(field, { attributes: true, subtree: true, attributeFilter: ["class"] });
+  });
+  await game.locator(".punch").tap();
+  await tiles.nth(23).tap();
+  await page.waitForFunction(() => window.sawReaction);
+  await page.waitForFunction(() => document.querySelector("main").shadowRoot.querySelector(".beam"));
+  await page.waitForFunction(() => !document.querySelector("main").shadowRoot.querySelector(".reacting"));
+  assert.deepEqual(errors, []);
+});

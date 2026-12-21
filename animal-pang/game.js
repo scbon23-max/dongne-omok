@@ -1,23 +1,64 @@
 window.AnimalPang = (() => {
   "use strict";
+  // One drawing and one description per power, shared by the board and the guide.
+  const skills = [
+    null,
+    { name: "가로", rule: "가로 4마리", effect: "가로 한 줄", color: "#ed5821", glow: "#ff9a56" },
+    { name: "세로", rule: "세로 4마리", effect: "세로 한 줄", color: "#007a82", glow: "#42ecdb" },
+    { name: "폭탄", rule: "ㄱ·ㅗ 모양", effect: "주변 3×3칸", color: "#7434c2", glow: "#cb95ff" },
+    { name: "무지개", rule: "한 줄 5마리", effect: "바꾼 동물 전부", color: "#14354b", glow: "#ffda50" },
+  ];
+  function badge(k) {
+    if (!k) return "";
+    const arrow =
+      '<path d="M4 16l8-9v6h8V7l8 9-8 9v-6h-8v6z" fill="#fffdf1" stroke="#fffdf1" stroke-width="1.2" stroke-linejoin="round"/>';
+    const drawing =
+      k <= 2
+        ? '<g transform="rotate(' + (k === 2 ? 90 : 0) + ' 16 16)">' + arrow + "</g>"
+        : k === 3
+          ? Array.from(
+              { length: 9 },
+              (_, i) =>
+                '<rect x="' +
+                (6 + (i % 3) * 7) +
+                '" y="' +
+                (6 + Math.floor(i / 3) * 7) +
+                '" width="5.7" height="5.7" rx="1.6" fill="' +
+                (i === 4 ? "#ffdf52" : "white") +
+                '"/>',
+            ).join("")
+          : '<circle cx="16" cy="16" r="10.7" fill="none" stroke-width="4.5" stroke-dasharray="11.3 56" stroke="#ff5866"/>' +
+            ["#ff9841", "#ffdc44", "#59ed94", "#58cdff", "#c481ff"]
+              .map(
+                (c, i) =>
+                  '<circle cx="16" cy="16" r="10.7" fill="none" stroke-width="4.5" stroke-dasharray="11.3 56" stroke="' +
+                  c +
+                  '" transform="rotate(' +
+                  60 * (i + 1) +
+                  ' 16 16)"/>',
+              )
+              .join("") +
+            '<path d="M16 7Q17 15 25 16Q17 17 16 25Q15 17 7 16Q15 15 16 7Z" fill="white"/>';
+    return (
+      '<svg class="badge" data-skill="' +
+      k +
+      '" viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="10" fill="' +
+      skills[k].color +
+      '" stroke="#0e2a3a" stroke-width="2"/><rect x="2.5" y="2.5" width="27" height="27" rx="8.5" fill="none" stroke="#fff8ef" stroke-width="1.7"/>' +
+      drawing +
+      "</svg>"
+    );
+  }
+  const skillHint = (k) =>
+    k === 4 ? "옆 동물과 바꾸면 그 동물이 모두 터져요" : "같이 맞추면 " + skills[k].effect + "이 터져요";
+  const skillRows = skills
+    .slice(1)
+    .map((s, j) => "<li>" + badge(j + 1) + "<b>" + s.rule + "</b><span>" + s.effect + "</span></li>")
+    .join("");
   const markup = `<div id="pang-day">
 <div class="mast">
 <button class="return" type="button" aria-label="대기실로 돌아가기">‹ 대기실</button>
-<h2 aria-label="동물팡"><i class="pet p0" aria-hidden="true"></i><i class="pet p1" aria-hidden="true"></i>
-<svg viewBox="0 0 200 81" aria-hidden="true">
-<defs>
-<path id="ani-dong" d="M56 12H19V27H56M38 28V38M13 38H62M38 49a17 8.8 0 1 1-.1 0"/>
-<path id="ani-mul" d="M79 11H117V26H79ZM74 36H122M98 37V44M79 46H116V56H79V66H117"/>
-<path id="ani-pang" d="M134 13H163M134 36H163M140 15V34M157 15V34M177 11V40M178 25H188M158 48a17 9 0 1 1-.1 0"/>
-<g id="ani-name"><use href="#ani-dong"/><use href="#ani-mul"/><use href="#ani-pang"/></g>
-</defs>
-<g stroke-linecap="round" stroke-linejoin="round" fill="none">
-<use href="#ani-name" stroke="#0e2a3a" stroke-width="18" y="3"/>
-<use href="#ani-name" stroke="#fff8ef" stroke-width="16"/>
-<use href="#ani-dong" stroke="#0e2a3a" stroke-width="10"/>
-<use href="#ani-mul" stroke="#0e2a3a" stroke-width="9"/>
-<use href="#ani-pang" stroke="#f3612a" stroke-width="11"/>
-</g></svg></h2>
+<h2>동물<span>팡</span></h2>
 <button class="sound " type="button" id="pd-sound" aria-label="효과음" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9H7L13 4V20L7 15H3Z"/><path id="pd-wave" d="M17 10L22 15M17 15L22 10"/></svg></button>
 </div>
 <div class="recordbar"><span class="daily">오늘의 기록</span><button class="ranks" type="button">기록·순위 ›</button></div>
@@ -27,6 +68,7 @@ window.AnimalPang = (() => {
 <div><span>최대 콤보</span><b id="pd-combo">0</b></div>
 </div>
 <div class="arena">
+<div class="power-tip" role="status" hidden></div>
 <div class="status">
 <div class="goal"><span class="coin" aria-hidden="true">✦</span><span class="stage">황금칸 1단계</span><b>0 / 6</b></div>
 <div class="fever"><span>피버</span><div class="gauge" role="progressbar" aria-label="피버 충전" aria-valuemin="0" aria-valuemax="30" aria-valuenow="0"><i></i></div></div>
@@ -40,13 +82,17 @@ window.AnimalPang = (() => {
 </section></div>
 <div class="manual" hidden><section class="helpbox" role="dialog" aria-label="동물팡 놀이 방법">
 <h3>동물팡 하는 법</h3>
-<ul>
-<li><b><i class="pet p0"></i><i class="pet p0"></i><i class="pet p0"></i></b><span>옆 동물과 바꿔 가로·세로 3마리!<br>안 맞으면 횟수는 그대로예요.</span></li>
-<li><b><span class="coin">✦</span></b><span>황금칸 6개를 깰 때마다 보너스!<br>1~3단계에 3천, 5천, 8천 점.</span></li>
-<li><b class="quad"><i class="pet p1"></i><i class="pet p1"></i><i class="pet p1"></i><i class="pet p1"></i></b><span>정사각형은 두 칸을 더 터뜨려요.<br>황금칸부터 노려요.</span></li>
-<li><b>↔ ↕ ✹ ★</b><span>4마리는 한 줄, ㄱ·ㅗ는 주변 폭발!<br>5마리 별은 바꾼 동물 전부 팡!</span></li>
-<li><b>피버</b><span>30마리를 터뜨리면 다음 3번은<br>동물 점수가 2배예요.</span></li>
-<li><b>냥펀치</b><span>한 판에 딱 한 번, 원하는 곳을<br>눌러 3×3칸을 무료로 터뜨려요.</span></li>
+<p class="intro">옆 동물과 바꿔 가로·세로 3마리를 맞춰요.</p>
+<section class="skillguide">
+<h4><span>만드는 법</span><span>터지는 범위</span></h4>
+<ul>${skillRows}</ul>
+<p class="exception">표시가 붙은 동물을 함께 맞춰요.<br>무지개는 옆 동물과 바꾸면 돼요.</p>
+</section>
+<ul class="extras">
+<li><b>네모 2×2</b><span>황금칸부터 2칸 더 터져요.</span></li>
+<li><b>황금칸</b><span>6칸을 깨면 단계별 보너스!</span></li>
+<li><b>피버</b><span>30마리 터뜨리면 다음 3번은 2배!</span></li>
+<li><b>냥펀치</b><span>원하는 곳 3×3칸을 한 판에 한 번!</span></li>
 </ul>
 <button type="button" class="got">알겠어요</button>
 </section></div>
@@ -497,8 +543,20 @@ window.AnimalPang = (() => {
     }
 
     const help = "밀어서 같은 동물 3마리!";
-    const badges = ["", "↔", "↕", "✹", "★"],
-      powers = ["", "가로 한 줄", "세로 한 줄", "주변 9칸", "같은 종류 전부"];
+    const tip = $(".power-tip");
+    const reactionSheet = new Image();
+    reactionSheet.onload = async () => {
+      // Warm the sprite before the first match without holding up a round on slow networks.
+      if (reactionSheet.decode) await reactionSheet.decode().catch(() => {});
+      if (!valid()) return;
+      field.style.setProperty("--reaction-sheet", "url(" + JSON.stringify(reactionSheet.src) + ")");
+      field.classList.add("with-reactions");
+    };
+    reactionSheet.src = api.assetUrl("animal-pang/reactions.webp");
+    function describe(k) {
+      tip.hidden = !k;
+      tip.innerHTML = k ? badge(k) + "<span>" + skillHint(k) + "</span>" : "";
+    }
     const tiles = ids.map((i) => {
       const el = document.createElement("button");
       el.type = "button";
@@ -517,7 +575,8 @@ window.AnimalPang = (() => {
         if (el.dataset.ball === String(v) && el.classList.contains("gold") === marked) return;
         el.dataset.ball = v;
         el.classList.toggle("power", k !== 0);
-        el.classList.toggle("rain", k === 4);
+        if (k) el.style.setProperty("--aura", skills[k].glow);
+        else el.style.removeProperty("--aura");
         el.classList.toggle("gold", marked);
         el.setAttribute(
           "aria-label",
@@ -529,17 +588,28 @@ window.AnimalPang = (() => {
             (marked ? "황금칸 " : "") +
             names[type(v)] +
             " " +
-            powers[k],
+            (k ? skills[k].name + " " + skillHint(k) : ""),
         );
-        balls[i].innerHTML =
-          art(type(v)) + (k ? '<span class="badge" aria-hidden="true">' + badges[k] + "</span>" : "");
+        balls[i].innerHTML = art(type(v)) + badge(k);
       });
     }
     function choose(i = -1) {
       selected = i;
+      const k = i < 0 ? 0 : skill(game.b[i]);
+      describe(k);
       tiles.forEach((el, j) => {
         el.setAttribute("aria-pressed", String(i === j));
         el.classList.remove("suggest");
+        const aim =
+          k === 1
+            ? y(j) === y(i)
+            : k === 2
+              ? x(j) === x(i)
+              : k === 3
+                ? Math.max(Math.abs(y(j) - y(i)), Math.abs(x(j) - x(i))) <= 1
+                : k === 4 && adjacent(i, j);
+        el.classList.toggle("aim", aim && j !== i);
+        if (aim) el.style.setProperty("--range", skills[k].glow);
       });
     }
     function arm(v) {
@@ -600,78 +670,165 @@ window.AnimalPang = (() => {
       msg.textContent = help;
       result();
     }
+    // Positions are board coordinates, so the effects stay aligned after a viewport resize.
+    const popWindow = 296;
+    function effectAt(index, cls, frames, duration, wait = 0, tint = "white") {
+      const p = document.createElement("i");
+      p.className = "hit-fx " + cls;
+      p.style.left = ((x(index) + 0.5) * 100) / W + "%";
+      p.style.top = ((y(index) + 0.5) * 100) / H + "%";
+      p.style.color = tint;
+      fx.append(p);
+      const a = animate(p, frames, duration, { delay: wait, fill: "both" });
+      if (a) a.onfinish = a.oncancel = () => p.remove();
+      else p.remove();
+    }
+    function powerFx(i, k) {
+      const glow = skills[k].glow;
+      if (k < 3) {
+        const dir = k === 1 ? "X" : "Y";
+        effectAt(
+          i,
+          k === 1 ? "beam across" : "beam down",
+          [
+            { transform: "scale" + dir + "(.015)", opacity: 0 },
+            { transform: "scale" + dir + "(.08)", opacity: 1, offset: 0.13 },
+            { transform: "scale" + dir + "(1)", opacity: 1, offset: 0.52 },
+            { transform: "scale" + dir + "(1)", opacity: 0 },
+          ],
+          335,
+          120,
+          glow,
+        );
+      } else {
+        effectAt(
+          i,
+          k === 3 ? "nova" : "nova prism",
+          [
+            { transform: "scale(.12)", opacity: 0 },
+            { transform: "scale(.4)", opacity: 1, offset: 0.23 },
+            { transform: "scale(" + (k === 3 ? 1 : 2.8) + ")", opacity: 0 },
+          ],
+          405,
+          115,
+          glow,
+        );
+      }
+    }
     function burst(step) {
+      // Switch atlas before the flash. Keep the expression visible even at low frame rates.
+      for (const i of step.hit) tiles[i].classList.add("reacting");
       if (reduced()) return;
       const size = board.clientWidth / W;
+      const large = step.n >= 3 || step.hit.length >= 7;
+      const count = step.hit.length > 16 ? 2 : 4;
+      let detonations = 0;
       for (const i of step.hit) {
+        const v = Number(tiles[i].dataset.ball),
+          k = skill(v);
+        const tint =
+          step.hot || step.coins.includes(i)
+            ? "#ffda52"
+            : ["#ff9d53", "#ff8ebf", "#b2ef41", "#75d4ff", "#ffda52", "#fff7e4"][type(v)];
+        if (k) {
+          powerFx(i, k);
+          detonations++;
+        }
+        const turn = (i % 2 ? 1 : -1) * 7;
         animate(
           balls[i],
           [
             { transform: "scale(1)" },
-            { transform: "scale(1.28) rotate(9deg)", filter: "brightness(1.7)", offset: 0.36 },
-            { transform: "scale(.05)", opacity: 0 },
+            { transform: "scale(1.12,.91)", offset: 0.17 },
+            { transform: "scale(1.2) rotate(" + turn + "deg)", offset: 0.44 },
+            { transform: "scale(1.18) rotate(" + turn + "deg)", filter: "brightness(1)", offset: 0.69 },
+            { transform: "scale(1.26)", filter: "brightness(1.4)", opacity: 1, offset: 0.79 },
+            { transform: "scale(.1)", opacity: 0 },
           ],
-          172,
+          popWindow,
           { fill: "forwards" },
         );
-        for (let m = 0; m < 3; m++) {
-          const p = document.createElement("span"),
-            a = 2.094 * m + i * 3.27;
-          p.className = "spark";
-          p.textContent = m === 0 ? "✦" : "•";
-          p.style.cssText =
-            "left:" +
-            ((x(i) + 0.5) * 100) / W +
-            "%;top:" +
-            ((y(i) + 0.5) * 100) / H +
-            "%;color:" +
-            ["#ffdc55", "#fff", "#ff9b96"][m];
-          fx.append(p);
-          animate(
-            p,
+        effectAt(
+          i,
+          "ripple",
+          [
+            { transform: "scale(.45)", opacity: 0 },
+            { transform: "scale(1)", opacity: 1, offset: 0.29 },
+            { transform: "scale(1.62)", opacity: 0 },
+          ],
+          246,
+          169,
+          tint,
+        );
+        for (let j = 0; j < count; j++) {
+          const a = (Math.PI * 2 * j) / count + i * 2.37,
+            dist = size * (0.65 + ((i + j) % 4) * 0.14);
+          const tx = Math.round(Math.cos(a) * dist),
+            ty = Math.round(Math.sin(a) * dist);
+          effectAt(
+            i,
+            j % 2 ? "shard" : "glint",
             [
-              { transform: "translate(-50%,-50%) scale(.2)" },
-              { transform: "translate(-50%,-50%) scale(1.3)", offset: 0.3 },
+              { transform: "scale(0)", opacity: 0 },
               {
-                transform: "translate(" + Math.cos(a) * size + "px," + Math.sin(a) * size + "px) scale(.3)",
+                transform: "translate(" + tx * 0.56 + "px," + ty * 0.56 + "px) scale(1.05) rotate(40deg)",
+                opacity: 1,
+                offset: 0.35,
+              },
+              {
+                transform: "translate(" + tx + "px," + (ty + 5) + "px) scale(.25) rotate(125deg)",
                 opacity: 0,
               },
             ],
-            390,
+            290 + j * 17,
+            188,
+            j % 2 ? tint : "#fffbea",
           );
-          setTimeout(() => p.remove(), 420);
         }
       }
+      if (large || detonations) {
+        animate(
+          $(".court"),
+          [
+            { transform: "translateY(0)" },
+            { transform: "translateY(2px)" },
+            { transform: "translateY(-2px)" },
+            { transform: "translateY(0)" },
+          ],
+          138,
+          { delay: 206 },
+        );
+        ping(detonations ? 224 : 288, 0.18, 0.2);
+      }
       const f = document.createElement("span");
-      f.className = "flash";
+      f.className = "flash" + (step.hot ? " boosted" : "");
       f.textContent =
         (step.n > 1 ? step.n + "콤보  " : step.shots.length ? "네모팡! " : step.hot ? "×2 " : "") +
         "+" +
         num(step.gain);
-      f.style.top =
-        Math.min(
-          84,
-          Math.max(19, ((step.hit.reduce((a, i) => a + y(i) + 0.5, 0) / step.hit.length) * 100) / H),
-        ) + "%";
+      // Offset the score so it does not cover the reactions.
+      const center = ((step.hit.reduce((a, i) => a + y(i) + 0.5, 0) / step.hit.length) * 100) / H;
+      f.style.top = (center < 27 ? center + 18 : center - 6) + "%";
       fx.append(f);
       animate(
         f,
         [
-          { transform: "translate(-50%,0) scale(.5)" },
-          { transform: "translate(-50%,-70%) rotate(-5deg) scale(1.12)", offset: 0.28 },
-          { transform: "translate(-50%,-90%) rotate(-4deg)", offset: 0.72 },
-          { transform: "translate(-50%,-155%)", opacity: 0 },
+          { transform: "translate(-50%,0) scale(.45)", opacity: 0 },
+          { transform: "translate(-50%,-60%) rotate(-5deg) scale(1.08)", offset: 0.25, opacity: 1 },
+          { transform: "translate(-50%,-90%) rotate(-4deg)", offset: 0.72, opacity: 1 },
+          { transform: "translate(-50%,-140%)", opacity: 0 },
         ],
-        475,
+        388,
+        { delay: 176, fill: "both" },
       );
-      setTimeout(() => f.remove(), 475);
+      setTimeout(() => f.remove(), 570);
     }
-
     async function cheer(t, label) {
       if (reduced()) return;
       const effect = document.createElement("div");
       effect.className = "splash";
       effect.setAttribute("aria-hidden", "true");
+      effect.classList.add("celebrating");
       effect.innerHTML = art(t) + "<b>" + label + "</b>";
       fx.append(effect);
       animate(
@@ -694,7 +851,8 @@ window.AnimalPang = (() => {
       for (const i of step.shots) {
         const p = document.createElement("span");
         p.className = "spark";
-        p.textContent = "★";
+        p.innerHTML =
+          '<svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path fill="#ffce41" stroke="#fffce0" stroke-width="2" stroke-linejoin="round" d="M16 2L20 11L30 12L23 19L25 29L16 24L7 29L9 19L2 12L12 11Z"/></svg>';
         p.style.cssText =
           "top:" +
           ((y(first) + 0.5) * 100) / H +
@@ -823,7 +981,8 @@ window.AnimalPang = (() => {
           total += step.gain;
           metrics(game.left, total, Math.max(old, step.n), step.gold, step.heat, fever, stage);
           animate($("#pd-score"), [{ transform: "scale(1.15)" }, { transform: "scale(1)" }], 210);
-          await delay(178);
+          await delay(popWindow);
+          for (const index of step.hit) tiles[index].classList.remove("reacting");
           balls.forEach((el) => el.getAnimations().forEach((v) => v.cancel()));
           paint(step.next, step.gold);
           const duration = 165 + Math.max(...step.drop) * 17;
@@ -841,6 +1000,21 @@ window.AnimalPang = (() => {
             );
           });
           await delay(duration + 12);
+          if (step.special.length) {
+            for (const el of board.querySelectorAll(".badge")) {
+              const parent = el.closest(".tile");
+              if (!step.special.includes(skill(Number(parent.dataset.ball)))) continue;
+              animate(
+                el,
+                [
+                  { transform: "scale(.42)" },
+                  { transform: "scale(1.35)", offset: 0.55 },
+                  { transform: "scale(1)" },
+                ],
+                255,
+              );
+            }
+          }
         }
         metrics();
         const cnt = turn.steps.length;
@@ -855,17 +1029,15 @@ window.AnimalPang = (() => {
               ? game.stage === 3
                 ? "세 단계 모두 성공!"
                 : "황금칸 " + (game.stage + 1) + "단계 시작!"
-              : special === 4
-                ? "★ 옆 동물과 바꿔요!"
-                : special
-                  ? badges[special] + " 맞추면 " + powers[special] + " 팡!"
-                  : cnt > 1
-                    ? cnt + "콤보! +" + num(turn.steps.reduce((sum, w) => sum + w.gain, 0)) + "점"
-                    : squares
-                      ? "네모팡! 두 칸 추가!"
-                      : game.gold.length
-                        ? "황금칸 위에서 터뜨려요!"
-                        : help;
+              : special && game.b.some((v) => skill(v) === special)
+                ? skills[special].name + " 탄생! 눌러 보세요"
+                : cnt > 1
+                  ? cnt + "콤보! +" + num(turn.steps.reduce((sum, w) => sum + w.gain, 0)) + "점"
+                  : squares
+                    ? "네모팡! 두 칸 추가!"
+                    : game.gold.length
+                      ? "황금칸 위에서 터뜨려요!"
+                      : help;
         if (!game.left) {
           await delay(330);
           [523, 659, 784, 1047].forEach((v, n) => ping(v, n * 0.095, 0.28));
@@ -896,7 +1068,9 @@ window.AnimalPang = (() => {
         selected === -1
           ? help
           : skill(game.b[i])
-            ? powers[skill(game.b[i])] + " 터뜨리기"
+            ? skill(game.b[i]) === 4
+              ? "옆 동물을 골라요"
+              : "같은 동물과 맞춰요"
             : "옆이나 위아래를 눌러요";
     }
 
