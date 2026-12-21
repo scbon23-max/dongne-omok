@@ -19,6 +19,7 @@ test("animal records, ranking, sharing, snack compatibility", async (t) => {
     "20261221092600_animal_pang_daily.sql",
     "20261221092638_animal_pang_private_policies.sql",
     "20261221120800_animal_pang_members.sql",
+    "20261221145243_animal_pang_midnight_finish.sql",
   ])
     await db.exec(fs.readFileSync(path.join(migrations, name), "utf8"));
   await db.exec(
@@ -46,6 +47,33 @@ test("animal records, ranking, sharing, snack compatibility", async (t) => {
   assert.equal((await rpc("board", null, null, "C", null, "bad")).error, "account");
   assert.equal((await rpc("board", null, null, "구나", null, "bad")).error, "account");
   assert.equal((await rpc("start", id, null, "구나", "2001-01-01")).error, "day");
+  const yesterday = new Date(Date.parse(today) - 86400000).toISOString().slice(0, 10);
+  const late = crypto.randomUUID(),
+    abandoned = crypto.randomUUID();
+  await db.exec("reset role");
+  await db.query(
+    `insert into animal_private.runs(play_day,nickname,run_id,started_at)
+    values ($1,'B',$2,($1::date+time '23:58') at time zone 'Asia/Seoul'),
+           ($1,'B',$3,($1::date+time '23:59') at time zone 'Asia/Seoul')`,
+    [yesterday, abandoned, late],
+  );
+  await db.exec("set role anon");
+  const prior = (action, run, who = "B", data = stats) => rpc(action, run, data, who, yesterday);
+  assert.equal((await prior("board", late)).resumable, true);
+  assert.equal((await prior("start", late)).error, "day");
+  assert.equal((await prior("finish", late, "C")).error, "day");
+  for (const wrong of [null, abandoned, crypto.randomUUID()])
+    assert.equal((await prior("finish", wrong)).error, "day");
+  const saved = await prior("finish", late);
+  assert.deepEqual(
+    [saved.day, saved.today, saved.mine.tries, saved.mine.finished, saved.mine.best],
+    [yesterday, today, 2, 1, 32150],
+  );
+  assert.equal((await prior("finish", late, "B", { ...stats, score: 90000 })).mine.best, 32150);
+  assert.equal((await prior("board", late)).resumable, false);
+  assert.equal((await prior("finish", abandoned)).error, "day");
+  assert.equal((await prior("share", late)).error, "day");
+  assert.equal((await rpc("board", null, null, "B")).mine, null);
   assert.equal((await share()).error, "incomplete");
   await start(id);
   assert.equal((await start(id)).mine.tries, 1);

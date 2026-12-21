@@ -1587,6 +1587,74 @@ test("Square match explains the two extra hits and targets remaining gold before
   assert.equal(await game.locator(".hit-fx").count(), 0);
   assert.deepEqual(errors, []);
 });
+test("Midnight preserves only the last started run, resumes it, saves yesterday once and switches to today", async (t) => {
+  const { page, game, tiles, errors } = await phone(t);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await game.locator(".return").tap();
+  await page.evaluate(() => {
+    localStorage.removeItem("animal-pang-v1:fixture");
+    window.today = "2026-12-21";
+    Date.now = () => Date.parse(window.today + "T12:00:00+09:00");
+    window.sent = [];
+    window.gameRequest = async (action, day, id, stats) => {
+      const d = day || window.today;
+      if (action !== "board") window.sent.push([action, day, id, stats?.moves ?? null]);
+      const registered = window.sent[0]?.[2] === id;
+      return {
+        day: d,
+        today: window.today,
+        first: "2026-12-21",
+        seed: Number(d.replaceAll("-", "")),
+        resumable: registered && action === "board" && d < window.today,
+        people: [],
+        history: [],
+        mine: action === "finish" ? { tries: 1, place: 1, best: stats.score } : null,
+        status: "unavailable",
+      };
+    };
+    window.startRound();
+  });
+  const engine = create(seed);
+  const move = async () => {
+    const [a, b] = engine.hint();
+    engine.play(a, b);
+    await tiles.nth(a).tap();
+    await tiles.nth(b).tap();
+    await game.locator(engine.game.left ? ".score-replay:enabled" : ".again:enabled").waitFor();
+  };
+  await move();
+  await page.evaluate(() => {
+    window.today = "2026-12-22";
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  assert.match(await game.locator(".daily").innerText(), /어제/);
+  await move();
+  assert.equal(await game.locator("#pd-left").textContent(), "18");
+  await game.locator(".return").tap();
+  await page.evaluate(() => window.startRound());
+  await game.locator(".with-reactions").waitFor();
+  assert.equal(await game.locator("#pd-left").textContent(), "18");
+  await game.locator(".ranks").tap();
+  await game.locator(".rank-refresh:enabled").waitFor();
+  assert.equal(await game.locator(".days input").inputValue(), "2026-12-21");
+  await game.locator(".close").tap();
+  while (engine.game.left) await move();
+  const sent = await page.evaluate(() => window.sent);
+  assert.deepEqual(sent, [
+    ["start", "2026-12-21", sent[0][2], null],
+    ["finish", "2026-12-21", sent[0][2], 20],
+  ]);
+  assert.match(await game.locator(".standings").innerText(), /어제.*1위/);
+  assert.ok(await game.locator(".actions .share").isHidden());
+  await game.locator(".again").tap();
+  await game.locator(".tile").first().waitFor();
+  assert.equal(await game.locator("#pd-left").textContent(), "20");
+  assert.deepEqual(
+    await tiles.evaluateAll((all) => all.map((el) => Number(el.dataset.ball))),
+    create(seed + 1).game.b,
+  );
+  assert.deepEqual(errors, []);
+});
 test("Illustrated lessons fill the phone, preserve the round and support large touch controls", async (t) => {
   const { page, game, tiles, errors } = await phone(t);
   await page.emulateMedia({ reducedMotion: "reduce" });

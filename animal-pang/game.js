@@ -319,7 +319,7 @@ window.AnimalPang = (() => {
       {
         topic: "오늘의 판과 별의 위치",
         title: "매일 <em>모두 같은 판</em>으로!",
-        note: "한국 시간 밤 12시에 새 판이 열려요",
+        note: "자정을 넘겨도 시작한 날에 기록돼요",
         examples: [
           example(
             "같은 날엔 몇 번을 해도 <b>같은 시작</b>",
@@ -1110,6 +1110,7 @@ window.AnimalPang = (() => {
 </dialog>
 <div class="loading"><span role="status">오늘의 동물팡을 준비하고 있어요.</span><button class="retry" hidden>다시 연결</button><button class="exit">대기실</button></div>`;
   const formatDay = () => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+  const yesterday = (day, today) => Date.parse(today) - Date.parse(day) === 86400000;
   const number = (n) => n.toLocaleString("ko-KR");
   const place = (row) => (!row?.place ? "기록 없음" : (row.tied ? "공동 " : "") + row.place + "위");
   const summary = (mine) =>
@@ -1362,13 +1363,13 @@ window.AnimalPang = (() => {
     }
     function begin(seed, previous) {
       const restored =
-        previous?.day === server.today &&
+        previous?.day === server.day &&
         typeof previous.id === "string" &&
         previous.id.length > 0 &&
         core.restore(seed, previous.moves);
       engine = restored || core.create(seed);
       game = engine.game;
-      run = restored ? previous : { id: crypto.randomUUID(), day: server.today, moves: [] };
+      run = restored ? previous : { id: crypto.randomUUID(), day: server.day, moves: [] };
       saved = false;
       failed = false;
       pending = false;
@@ -1377,12 +1378,22 @@ window.AnimalPang = (() => {
       reset();
       renderSummary();
     }
+    const carrying = () => run.day !== server.today;
+    function carryInto(today) {
+      if (!run.moves.length || !yesterday(run.day, today) || (!game.left && saved)) return false;
+      clock = formatDay();
+      server = { ...server, today, status: "unavailable" };
+      clearTimeout(pollTimer);
+      renderSummary();
+      return true;
+    }
     function needsNewDay() {
-      if (formatDay() === clock) return false;
+      const today = formatDay();
+      if (today === clock || (clock && carryInto(today))) return false;
       if (!locked && loading.hidden) load();
       return true;
     }
-    async function load() {
+    async function load(fresh = false) {
       sound.fever(false);
       const n = ++loadId;
       revision++;
@@ -1397,16 +1408,37 @@ window.AnimalPang = (() => {
       if (manual.open) manual.close();
       $(".loading span").textContent = "오늘의 동물팡을 준비하고 있어요.";
       try {
-        const data = await request();
+        const requested = formatDay();
+        let data = await request();
+        // A board response sent just before midnight can arrive after the date changes.
+        if (requested !== formatDay() && data.today === requested) data = await request();
         if (!valid() || n !== loadId) return;
-        server = data;
-        clock = formatDay();
         if (data.day !== data.today || data.seed !== Number(data.day.replaceAll("-", "")))
           throw Error("seed");
-        begin(data.seed, read());
+        const previous = fresh === true ? null : read();
+        const observed = formatDay();
+        if (
+          previous?.moves?.length &&
+          yesterday(previous.day, data.today) &&
+          typeof previous.id === "string" &&
+          core.restore(Number(previous.day.replaceAll("-", "")), previous.moves)
+        ) {
+          const prior = await request("board", previous.day, previous.id);
+          if (!valid() || n !== loadId) return;
+          if (
+            prior.resumable &&
+            prior.day === previous.day &&
+            prior.today === data.today &&
+            prior.seed === Number(previous.day.replaceAll("-", ""))
+          )
+            data = prior;
+        }
+        server = data;
+        clock = observed;
+        begin(data.seed, previous);
         field.hidden = false;
         loading.hidden = true;
-        if (run.moves.length) syncRun();
+        if (run.moves.length && (!carrying() || !game.left)) syncRun();
         else scheduleStatus();
         stopTimer = setInterval(() => {
           if (valid() && !locked && !document.hidden) needsNewDay();
@@ -1488,10 +1520,11 @@ window.AnimalPang = (() => {
           rankElement("li", "rank-empty", today ? "첫 도전이 여기에 남아요." : "이날은 도전 기록이 없어요."),
         );
       rankScroll.hidden = false;
-      $(".rank-footer").hidden = !today || !mine?.best;
+      $(".rank-footer").hidden = carrying() || !today || !mine?.best;
       renderSummary();
     }
     function renderRestart() {
+      restart.lastChild.textContent = carrying() ? "오늘 판" : "다시하기";
       restart.hidden = !game.left;
       restart.disabled = locked || !run.moves.length || !game.left || sharing;
       if (!restartBox.open) return;
@@ -1503,20 +1536,23 @@ window.AnimalPang = (() => {
           ? "도전 횟수를 저장하지 못했어요. 연결을 확인해 주세요."
           : "";
       confirmRestart.disabled = pending || restart.disabled;
-      confirmRestart.textContent = failed ? "저장 후 다시하기" : "다시하기";
+      $("#restart-title").textContent = carrying() ? "어제 판을 그만둘까요?" : "처음부터 다시 할까요?";
+      confirmRestart.textContent = carrying() ? "오늘 판 시작" : failed ? "저장 후 다시하기" : "다시하기";
     }
     function renderSummary() {
       renderRestart();
       const mine = server.mine;
-      $(".daily").textContent = failed ? "기록 저장 대기 중" : summary(mine);
+      const late = carrying();
+      $(".daily").textContent = failed ? "기록 저장 대기 중" : late ? "어제 마지막 판" : summary(mine);
       $(".standings").textContent = failed
         ? "저장하지 못했어요. 다시 저장을 눌러 주세요."
         : !saved
           ? "기록을 저장하고 있어요…"
-          : summary(mine) + " · " + place(mine);
-      $(".again").textContent = failed ? "다시 저장" : "한 판 더";
+          : (late ? "어제 · " : "") + summary(mine) + " · " + place(mine);
+      $(".again").textContent = failed ? "다시 저장" : late ? "오늘 판 시작" : "한 판 더";
       $(".again").disabled = sharing || (!saved && !failed);
       for (const b of root.querySelectorAll(".share")) {
+        b.hidden = late;
         b.disabled = sharing || pending || failed || !["ready", "expired"].includes(server.status);
         b.textContent = sharing
           ? "요청 중"
@@ -1528,13 +1564,17 @@ window.AnimalPang = (() => {
       }
     }
     function accept(data) {
-      if (data.day !== server.today || data.today !== server.today) {
+      if (data.day !== run.day || (data.today !== run.day && !yesterday(run.day, data.today))) {
+        if (carryInto(data.today)) return;
         if (!locked) load();
         return;
       }
+      if (carrying() && data.today === run.day)
+        data = { ...data, today: server.today, status: "unavailable" };
+      if (data.today !== server.today) clock = formatDay();
       server = data;
       renderSummary();
-      if (dialog.open && date.value === server.today) drawRank(data);
+      if (dialog.open && date.value === run.day) drawRank(data);
       scheduleStatus();
     }
     function scheduleStatus() {
@@ -1573,9 +1613,9 @@ window.AnimalPang = (() => {
       try {
         const data = await request("board", d);
         if (!valid() || n !== view || !dialog.open) return;
-        if (data.today !== server.today) return load();
+        if (data.today !== server.today && !carryInto(data.today)) return load();
         if (data.day !== d) throw Error("date");
-        if (d !== server.today) drawRank(data);
+        if (d !== run.day) drawRank(data);
         else if (token === revision && !pending && !sharing) accept(data);
         else drawRank(server);
       } catch {
@@ -1589,7 +1629,7 @@ window.AnimalPang = (() => {
     $(".rank-refresh").onclick = () => records(date.value);
     $(".rank-today").onclick = () => records(server.today);
     $(".ranks").onclick = $(".history").onclick = () => {
-      if (!locked && !needsNewDay()) records(server.today);
+      if (!locked && !needsNewDay()) records(run.day);
     };
     $(".close").onclick = () => dialog.close();
     dialog.onclose = () => {
@@ -1617,6 +1657,7 @@ window.AnimalPang = (() => {
         pending ||
         failed ||
         needsNewDay() ||
+        carrying() ||
         !["ready", "expired"].includes(server.status) ||
         !server.mine?.best
       )
@@ -1662,8 +1703,10 @@ window.AnimalPang = (() => {
       failed = false;
       renderSummary();
       try {
-        const data = await request(done ? "finish" : "start", server.today, run.id, stats);
+        const action = done ? "finish" : carrying() ? "board" : "start";
+        const data = await request(action, run.day, run.id, stats);
         if (!valid() || token !== revision) return;
+        if (action === "board" && !data.resumable) throw Error("day");
         saved = done;
         pending = false;
         accept(data);
@@ -1672,7 +1715,10 @@ window.AnimalPang = (() => {
         pending = false;
         failed = true;
         renderSummary();
-        if (e.message === "day" && !locked) load();
+        if (e.message === "day") {
+          if (!locked) load(true);
+          else clock = null;
+        }
       }
     }
     function recordMove(i, j, stamp) {
@@ -2585,7 +2631,8 @@ window.AnimalPang = (() => {
         }
       } finally {
         locked = false;
-        if (valid()) settleBoard();
+        if (valid() && clock === null) load(true);
+        else if (valid()) settleBoard();
       }
     }
     function tap(i) {
@@ -2680,7 +2727,8 @@ window.AnimalPang = (() => {
       if (confirmRestart.disabled || !restartBox.open || needsNewDay()) return;
       // Keep the original run ID until its first move has been counted.
       const token = restartView;
-      if (failed) await syncRun();
+      if (failed && !carrying()) await syncRun();
+      if (valid() && token === restartView && restartBox.open && carrying() && !pending) return load(true);
       if (!valid() || token !== restartView || !restartBox.open || failed || pending || needsNewDay()) return;
       restartBox.close();
       begin(server.seed, null);
@@ -2693,6 +2741,7 @@ window.AnimalPang = (() => {
         syncRun();
         return;
       }
+      if (saved && carrying()) return load(true);
       if (saved) begin(server.seed, null);
     };
     punch.onclick = () => {
