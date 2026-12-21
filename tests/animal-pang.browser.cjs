@@ -469,6 +469,167 @@ test("Power badges, range previews, reaction sprites and guide fit a small phone
   assert.ok(await game.locator(".payoff").evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
   assert.deepEqual(errors, []);
 });
+// Observe the real Web Audio output from Animal Pang in headless Chrome. Do not touch device volume.
+async function soundPhone(t) {
+  const phoneGame = await phone(t);
+  const { page, game } = phoneGame;
+  await page.evaluate(() => {
+    const Native = window.AudioContext;
+    window.contexts = [];
+    window.AudioContext = class extends Native {
+      constructor(options) {
+        super(options);
+        window.contexts.push(this);
+      }
+      createGain() {
+        const node = super.createGain();
+        // createMix starts with the master gain. Tap it without rerouting the destination.
+        if (!this.meter) {
+          this.meter = this.createAnalyser();
+          this.meter.fftSize = 8192;
+          node.connect(this.meter);
+        }
+        return node;
+      }
+    };
+    window.hasSignal = () => {
+      const ctx = window.contexts.at(-1);
+      if (!ctx?.meter || ctx.state !== "running") return false;
+      const pcm = new Float32Array(ctx.meter.fftSize);
+      ctx.meter.getFloatTimeDomainData(pcm);
+      return pcm.some((v) => Math.abs(v) > 0.002);
+    };
+  });
+  const signal = () => page.waitForFunction(() => window.hasSignal(), null, { timeout: 2500 });
+  const sound = game.locator("#pd-sound"),
+    hint = game.locator("#pd-hint");
+  await hint.tap();
+  await signal();
+  return { ...phoneGame, signal, sound, hint };
+}
+test("Sound replaces a closed output and a failed resume never changes the player's preference", async (t) => {
+  const { page, sound, hint, signal, errors } = await soundPhone(t);
+  await page.evaluate(() => window.contexts.at(-1).close());
+  await hint.tap();
+  assert.equal(await page.evaluate(() => window.contexts.length), 2);
+  await signal();
+  await page.evaluate(async () => {
+    const old = window.contexts.at(-1);
+    old.resume = () => Promise.reject(new Error("interrupted"));
+    await old.suspend();
+  });
+  await hint.tap();
+  await page.waitForTimeout(50);
+  assert.equal(await sound.getAttribute("aria-pressed"), "true");
+  await hint.tap();
+  await signal();
+  assert.deepEqual(errors, []);
+});
+test("Sound recovers after visibility changes and score review, with no playback while muted", async (t) => {
+  const { page, game, tiles, sound, hint, signal, errors } = await soundPhone(t);
+  await tiles.nth(3).tap();
+  await tiles.nth(4).tap();
+  await game.locator(".score-replay:enabled").waitFor();
+  await page.evaluate(() => {
+    window.setHidden = (value) => {
+      Object.defineProperty(document, "hidden", { value, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    window.setHidden(true);
+  });
+  await page.waitForTimeout(350);
+  await page.evaluate(() => window.setHidden(false));
+  await page.waitForTimeout(250);
+  assert.equal(await page.evaluate(() => window.hasSignal()), false);
+  await game.locator(".score-replay").tap();
+  await signal();
+  await sound.tap();
+  const count = await page.evaluate(() => {
+    window.setHidden(true);
+    window.setHidden(false);
+    return window.contexts.length;
+  });
+  await hint.tap();
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => window.contexts.length), count);
+  assert.equal(await page.evaluate(() => window.hasSignal()), false);
+  await sound.tap();
+  await signal();
+  await game.locator(".return").tap();
+  await page.waitForFunction(() => window.contexts.every((ctx) => ctx.state === "closed"));
+  assert.deepEqual(errors, []);
+});
+test("Sound retries a stalled interruption once and ignores late callbacks after muting", async (t) => {
+  const { page, hint, signal, sound, errors } = await soundPhone(t);
+  await page.waitForTimeout(600);
+  await page.evaluate(async () => {
+    const ctx = window.contexts.at(-1);
+    await ctx.suspend();
+    Object.defineProperty(ctx, "state", { value: "interrupted", configurable: true });
+    ctx.resume = () => new Promise(() => {});
+  });
+  await hint.tap();
+  await page.waitForFunction(() => window.contexts.length === 2, null, { timeout: 3500 });
+  await hint.tap();
+  await signal();
+  await page.evaluate(async () => {
+    const ctx = window.contexts.at(-1);
+    await ctx.suspend();
+    ctx.resume = () =>
+      new Promise((_, reject) => {
+        window.rejectSound = reject;
+      });
+  });
+  await hint.tap();
+  await sound.tap();
+  await page.evaluate(() => {
+    window.rejectSound(new Error("late"));
+    window.dispatchEvent(new Event("pageshow"));
+    window.dispatchEvent(new Event("focus"));
+  });
+  await page.waitForTimeout(1350);
+  assert.equal(await page.evaluate(() => window.contexts.length), 2);
+  assert.equal(await sound.getAttribute("aria-pressed"), "false");
+  assert.equal(await page.evaluate(() => localStorage.getItem("animal-pang-sound:fixture")), "off");
+  assert.deepEqual(errors, []);
+});
+test("Sound keeps an explicit ON choice when no output is available, then retries on touch", async (t) => {
+  const { page, sound, signal, hint, errors } = await soundPhone(t);
+  await sound.tap();
+  await page.evaluate(() => {
+    window.savedAudio = window.AudioContext;
+    window.AudioContext = class {
+      constructor() {
+        throw new Error("output busy");
+      }
+    };
+  });
+  await sound.tap();
+  assert.equal(await sound.getAttribute("aria-pressed"), "true");
+  assert.equal(await page.evaluate(() => localStorage.getItem("animal-pang-sound:fixture")), "on");
+  assert.ok(await sound.evaluate((el) => el.classList.contains("waiting")));
+  await page.evaluate(() => {
+    window.AudioContext = window.savedAudio;
+  });
+  await hint.tap();
+  await signal();
+  assert.ok(await sound.evaluate((el) => !el.classList.contains("waiting")));
+  assert.deepEqual(errors, []);
+});
+test("Sound detects a running output with a frozen playback clock", async (t) => {
+  const { page, hint, signal, errors } = await soundPhone(t);
+  await page.waitForTimeout(750);
+  await page.evaluate(async () => {
+    const ctx = window.contexts.at(-1);
+    await ctx.suspend();
+    Object.defineProperty(ctx, "state", { value: "running", configurable: true });
+  });
+  await hint.tap();
+  await page.waitForFunction(() => window.contexts.length > 1, null, { timeout: 2300 });
+  await hint.tap();
+  await signal();
+  assert.deepEqual(errors, []);
+});
 test("Daily standings compare actual scores across ties, keep attempts private and share today's best only", async (t) => {
   const { page, game, errors } = await phone(t);
   await page.evaluate(() => {

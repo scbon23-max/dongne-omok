@@ -181,9 +181,8 @@ window.AnimalPang = (() => {
     ];
   }
   // Original short cues, synthesized locally. One context and one output bus per game.
-  function createMix(ctx) {
-    const master = ctx.createGain(),
-      limiter = ctx.createDynamicsCompressor(),
+  function createMix(ctx, master) {
+    const limiter = ctx.createDynamicsCompressor(),
       bus = ctx.createGain();
     limiter.threshold.value = -16;
     limiter.knee.value = 12;
@@ -191,7 +190,7 @@ window.AnimalPang = (() => {
     limiter.attack.value = 0.004;
     limiter.release.value = 0.135;
     master.gain.value = 0.78;
-    bus.connect(limiter).connect(master).connect(ctx.destination);
+    bus.connect(limiter).connect(master);
     // One soft, short reflection. No feedback loop or persistent audio sources.
     const echo = ctx.createDelay(0.3),
       tail = ctx.createGain(),
@@ -329,7 +328,172 @@ window.AnimalPang = (() => {
           break;
       }
     }
-    return cue;
+    return { play: cue, disconnect: () => limiter.disconnect() };
+  }
+  function gameSound(field, key, signal) {
+    const button = field.querySelector("#pd-sound");
+    let enabled = true,
+      asleep = document.hidden;
+    let audio, master, mix, queued, waking, watchdog;
+    try {
+      enabled = localStorage.getItem(key) !== "off";
+    } catch {}
+    function display(waiting = false) {
+      button.setAttribute("aria-pressed", String(enabled));
+      button.classList.toggle("waiting", waiting);
+      button.title = waiting
+        ? "소리 연결 대기 중 · 다음 터치에 다시 시도해요"
+        : enabled
+          ? "효과음 끄기"
+          : "효과음 켜기";
+      button.setAttribute("aria-label", waiting ? button.title : "효과음");
+      button
+        .querySelector("#pd-wave")
+        .setAttribute("d", enabled ? "M16 8Q20 12 16 16M19 5Q26 12 19 19" : "M17 10L22 15M17 15L22 10");
+    }
+    const active = () => enabled && !asleep && !document.hidden && !signal.aborted;
+    function clearOutput() {
+      clearTimeout(watchdog);
+      watchdog = waking = queued = null;
+      // Disconnect scheduled notes before suspension so they cannot play on return.
+      try {
+        mix?.disconnect();
+      } catch {}
+      mix = null;
+    }
+    function release() {
+      clearOutput();
+      const old = audio;
+      audio = master = null;
+      if (old) old.onstatechange = null;
+      if (old && old.state !== "closed") {
+        try {
+          old.close().catch(() => {});
+        } catch {}
+      }
+    }
+    function recover(ctx, retry) {
+      if (audio !== ctx || !active()) return;
+      const recent = queued;
+      release();
+      if (retry) {
+        queued = recent;
+        wake(false);
+      } else display(true);
+    }
+    function ready(ctx, retry) {
+      if (!active() || audio !== ctx || ctx.state !== "running") return;
+      if (waking) {
+        clearTimeout(watchdog);
+        watchdog = waking = null;
+      }
+      try {
+        mix ??= createMix(ctx, master);
+        const cue = queued;
+        queued = null;
+        if (cue && performance.now() - cue.at < 400) mix.play(cue.name, cue.options);
+        if (button.classList.contains("waiting")) display();
+        // Some mobile browsers report "running" while the audio clock is frozen.
+        // Probe only on use, with one replacement at most and no permanent polling.
+        if (!watchdog) {
+          const start = ctx.currentTime;
+          watchdog = setTimeout(() => {
+            watchdog = null;
+            if (audio !== ctx || !active() || ctx.currentTime > start) return;
+            if (ctx.state === "running") queued = cue;
+            recover(ctx, retry);
+          }, 320);
+        }
+      } catch {
+        recover(ctx, false);
+      }
+    }
+    function wake(retry = true, gesture = false) {
+      if (!active()) return;
+      try {
+        if (audio?.state === "closed") {
+          const cue = queued;
+          release();
+          queued = cue;
+        }
+        if (!audio) {
+          const Audio = window.AudioContext || window.webkitAudioContext;
+          audio = new Audio({ latencyHint: "interactive" });
+          master = audio.createGain();
+          master.connect(audio.destination);
+          audio.onstatechange = (event) => {
+            if (event.target === audio && waking && audio.state === "running") ready(audio, waking.retry);
+          };
+        }
+        const ctx = audio;
+        if (ctx.state === "running") return ready(ctx, retry);
+        if (waking && !gesture) return;
+        // A touch can authorize a pending resume. Repeated taps must not extend the timeout.
+        if (!waking) {
+          waking = { retry };
+          clearTimeout(watchdog);
+          watchdog = setTimeout(() => {
+            if (audio !== ctx || !waking) return;
+            if (ctx.state === "running") ready(ctx, retry);
+            else recover(ctx, retry);
+          }, 1200);
+        }
+        const attempt = (waking.latest = {});
+        ctx
+          .resume()
+          .then(() => {
+            if (waking?.latest === attempt) ready(ctx, waking.retry);
+          })
+          .catch(() => {
+            if (waking?.latest === attempt) recover(ctx, waking.retry);
+          });
+      } catch {
+        release();
+        display(true);
+      }
+    }
+    function play(name, options) {
+      if (!active()) return;
+      queued = { name, options, at: performance.now() };
+      wake();
+    }
+    function pause() {
+      asleep = true;
+      clearOutput();
+      if (audio && audio.state === "running") {
+        try {
+          audio.suspend().catch(() => {});
+        } catch {}
+      }
+    }
+    function restore() {
+      if (document.hidden) return;
+      asleep = false;
+      if (audio) wake();
+    }
+    button.onclick = () => {
+      enabled = !enabled;
+      try {
+        localStorage.setItem(key, enabled ? "on" : "off");
+      } catch {}
+      display();
+      if (enabled) play("on");
+      else release();
+    };
+    const gesture = (e) => {
+      if (e.target.closest("#pd-sound")) return;
+      if (audio?.state !== "running" && (audio || button.classList.contains("waiting"))) wake(true, true);
+    };
+    for (const type of ["pointerup", "touchend", "keydown", "click"]) {
+      field.addEventListener(type, gesture, { capture: true, passive: true, signal });
+    }
+    document.addEventListener("visibilitychange", () => (document.hidden ? pause() : restore()), { signal });
+    window.addEventListener("pagehide", pause, { signal });
+    window.addEventListener("pageshow", restore, { signal });
+    window.addEventListener("focus", restore, { signal });
+    signal.addEventListener("abort", release, { once: true });
+    display();
+    return play;
   }
   const markup = `<div id="pang-day">
 <div class="mast">
@@ -568,7 +732,6 @@ window.AnimalPang = (() => {
       if (dialog.open) dialog.close();
       if (restartBox.open) restartBox.close();
       if (manual.open) manual.close();
-      silence();
       hideAward();
       host.replaceChildren();
       api.leave();
@@ -937,7 +1100,6 @@ window.AnimalPang = (() => {
     document.addEventListener(
       "visibilitychange",
       () => {
-        if (document.hidden) silence();
         if (!document.hidden && valid() && loading.hidden && !locked && !needsNewDay() && failed) syncRun();
       },
       { signal: lifetime.signal },
@@ -1029,67 +1191,7 @@ window.AnimalPang = (() => {
       if (!el.animate || reduced()) return;
       return el.animate(keys, { duration: time, easing: "ease-out", ...options });
     }
-    const preference = "animal-pang-sound:" + api.nickname;
-    let audio, voice;
-    let enabled = true;
-    try {
-      enabled = localStorage.getItem(preference) !== "off";
-    } catch {}
-    function soundDisplay() {
-      $("#pd-sound").setAttribute("aria-pressed", String(enabled));
-      $("#pd-wave").setAttribute(
-        "d",
-        enabled ? "M16 8Q20 12 16 16M19 5Q26 12 19 19" : "M17 10L22 15M17 15L22 10",
-      );
-    }
-    function silence() {
-      const old = audio;
-      audio = null;
-      voice = null;
-      if (old && old.state !== "closed") old.close().catch(() => {});
-    }
-    function soundFailed() {
-      enabled = false;
-      silence();
-      soundDisplay();
-    }
-    function unlockSound() {
-      if (!enabled || closed || document.hidden) return;
-      try {
-        if (!audio) {
-          audio = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
-          voice = createMix(audio);
-        }
-        if (audio.state === "suspended" || audio.state === "interrupted") {
-          const current = audio;
-          current.resume().catch(() => {
-            if (current === audio) soundFailed();
-          });
-        }
-      } catch {
-        soundFailed();
-      }
-    }
-    function playCue(name, options) {
-      if (!enabled || closed || document.hidden || !voice) return;
-      try {
-        voice(name, options);
-      } catch {
-        soundFailed();
-      }
-    }
-    function toggleSound() {
-      enabled = !enabled;
-      if (enabled) {
-        unlockSound();
-        playCue("on");
-      } else silence();
-      try {
-        localStorage.setItem(preference, enabled ? "on" : "off");
-      } catch {}
-      soundDisplay();
-    }
-    soundDisplay();
+    const playCue = gameSound(field, "animal-pang-sound:" + api.nickname, lifetime.signal);
 
     const help = "밀어서 같은 동물 3마리!";
     const tip = $(".power-tip");
@@ -1624,7 +1726,6 @@ window.AnimalPang = (() => {
       press = null;
       choose();
       arm(false);
-      unlockSound();
       balls.forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
       const before = game.b,
         old = game.combo,
@@ -1820,7 +1921,6 @@ window.AnimalPang = (() => {
     function tap(i) {
       if (locked || !game.left || manual.open) return;
       hideAward();
-      unlockSound();
       if (armed) return swap(i, i, true);
       if (selected >= 0 && adjacent(selected, i)) return swap(selected, i);
       choose(selected === i ? -1 : i);
@@ -1842,7 +1942,6 @@ window.AnimalPang = (() => {
       hideAward();
       press = { i: +t.dataset.at, x: e.clientX, y: e.clientY, id: e.pointerId };
       t.setPointerCapture?.(e.pointerId);
-      unlockSound();
     });
     board.addEventListener("pointercancel", () => (press = null));
     board.addEventListener("pointerup", (e) => {
@@ -1880,7 +1979,6 @@ window.AnimalPang = (() => {
       arm(false);
       choose();
       hideAward();
-      unlockSound();
       playCue("hint");
       const move = hint(game.b);
       if (!move) return;
@@ -1900,7 +1998,6 @@ window.AnimalPang = (() => {
       }
       msg.textContent = "흰 테두리 둘을 바꿔요!";
     };
-    $("#pd-sound").onclick = toggleSound;
     restart.onclick = () => {
       if (restart.disabled || needsNewDay()) return;
       restartView++;
@@ -1932,7 +2029,6 @@ window.AnimalPang = (() => {
       if (locked || !game.left || game.used || manual.open) return;
       choose();
       hideAward();
-      unlockSound();
       arm(!armed);
       if (armed) playCue("arm");
       msg.textContent = armed ? "터뜨릴 곳을 눌러요!" : help;

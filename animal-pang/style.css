@@ -151,6 +151,21 @@
   display: flex;
   align-items: center;
 }
+#pang-day #pd-sound.waiting {
+  position: relative;
+}
+#pang-day #pd-sound.waiting::after {
+  content: "!";
+  position: absolute;
+  top: 1px;
+  right: 0;
+  width: 16px;
+  border-radius: 50%;
+  color: var(--ink);
+  background: var(--sun);
+  border: 1px solid var(--ink);
+  font: 900 13px/16px system-ui;
+}
 #pang-day #pd-vibration[aria-pressed="true"] .no-shake,
 #pang-day #pd-vibration[aria-pressed="false"] .shake {
   display: none;
