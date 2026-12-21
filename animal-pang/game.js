@@ -377,13 +377,14 @@ window.AnimalPang = (() => {
       /iPhone|iPad|iPod/.test(navigator.userAgent) ||
       (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     let enabled = true,
+      explicitOn = false,
       asleep = document.hidden;
-    let audio, master, mix, queued, waking, watchdog;
+    let audio, master, mix, queued, waking, watchdog, pendingCheck;
     let cycled = false;
     let epoch = 0,
       mediaSession = null;
-    // Only an explicit tap to enable sound may request exclusive media playback.
-    // A saved preference, an app switch and an ordinary move must never take it.
+    // The default stays non-exclusive. Restore a player's explicit ON choice
+    // only during gameplay input, never just because the page became visible.
     function mediaPlayback(on) {
       if (!ios) return;
       try {
@@ -409,7 +410,9 @@ window.AnimalPang = (() => {
       frame.start();
     }
     try {
-      enabled = localStorage.getItem(key) !== "off";
+      const preference = localStorage.getItem(key);
+      enabled = preference !== "off";
+      explicitOn = preference === "on";
     } catch {}
     function display(waiting = false) {
       button.setAttribute("aria-pressed", String(enabled));
@@ -481,7 +484,7 @@ window.AnimalPang = (() => {
     function clearOutput() {
       stopMusic();
       clearTimeout(watchdog);
-      watchdog = waking = queued = null;
+      watchdog = waking = queued = pendingCheck = null;
       // Disconnect scheduled notes before suspension so they cannot play on return.
       try {
         mix?.disconnect();
@@ -532,16 +535,18 @@ window.AnimalPang = (() => {
         if (current()) recover(ctx, true);
       }
     }
-    function watchClock(ctx, retry, cue = null, interval = 400) {
+    function watchClock(ctx, retry, interval = 400) {
       if (watchdog || waking || !active() || audio !== ctx) return;
       const start = ctx.currentTime;
       watchdog = setTimeout(() => {
         watchdog = null;
         if (audio !== ctx || !active() || waking) return;
+        const cue = pendingCheck;
+        pendingCheck = null;
         if (ctx.currentTime > start && ctx.state === "running") {
           cycled = false;
           // Only keep checking while an actual music loop is playing.
-          if (track) watchClock(ctx, true, null, 750);
+          if (track) watchClock(ctx, true, 750);
           return;
         }
         if (ios && retry && !cycled && ctx.state === "running") {
@@ -564,13 +569,17 @@ window.AnimalPang = (() => {
           if (!feverActive) music(ctx);
         }
         const cue = queued;
-        // Allow a direct tap to wait for a slow device. Old cascade sounds expire sooner.
-        const maxAge = cue?.name === "hint" || cue?.name === "on" ? 1200 : 400;
-        if (cue && performance.now() - cue.at < maxAge) mix.play(cue.name, cue.options);
+        // A direct touch must outlive the 400/750ms clock probe. Never replay
+        // old cascades or a collection of notes after the device recovers.
+        const maxAge = ["select", "hint", "arm", "on"].includes(cue?.name) ? 1200 : 400;
+        if (cue && performance.now() - cue.at < maxAge) {
+          pendingCheck = cue;
+          mix.play(cue.name, cue.options);
+        }
         queued = null;
         if (feverActive && !track) syncMusic();
         if (button.classList.contains("waiting")) display();
-        watchClock(ctx, retry, cue);
+        watchClock(ctx, retry);
       } catch {
         recover(ctx, retry);
       }
@@ -617,6 +626,10 @@ window.AnimalPang = (() => {
           }
         }
         if (ctx.state === "running") return ready(ctx, retry);
+        if (ios && gesture && ctx.state === "interrupted" && !waking) {
+          restartClock(ctx, queued);
+          return;
+        }
         if (waking && !gesture) return;
         // A touch can authorize a pending resume. Repeated taps must not extend the timeout.
         if (!waking) {
@@ -654,26 +667,31 @@ window.AnimalPang = (() => {
       release();
       mediaPlayback(false);
     }
-    function pause() {
+    function pause(event) {
       asleep = true;
       armedMusic = false;
-      if (ios) return endSession();
+      if (ios && event?.type === "pagehide") return endSession();
       epoch++;
       clearOutput();
-      if (audio && audio.state === "running") {
+      cycled = false;
+      if (audio && (audio.state === "running" || audio.state === "interrupted")) {
         try {
           audio.suspend().catch(() => {});
         } catch {}
       }
+      mediaPlayback(false);
     }
     function restore() {
-      if (document.hidden) return;
+      // iOS needs a real touch after an app switch. Keep the authorized
+      // context suspended instead of throwing it away on each brief blur.
+      if (document.hidden || ios) return;
       asleep = false;
       if (audio) wake();
     }
     button.onclick = () => {
       const reconnect = enabled && button.classList.contains("waiting");
       enabled = reconnect || !enabled;
+      explicitOn = enabled;
       try {
         localStorage.setItem(key, enabled ? "on" : "off");
       } catch {}
@@ -685,18 +703,38 @@ window.AnimalPang = (() => {
         play("on");
       } else endSession();
     };
+    const playControls = ".board, .punch, .tip, .score-replay";
     const gesture = (e) => {
       if (e.target.closest("#pd-sound") || !enabled || document.hidden) return;
-      if (ios && e.isTrusted) asleep = false;
-      const gameInput = e.target.closest(".board, .punch, .tip, .score-replay");
+      const gameInput = e.target.closest(playControls);
+      if (ios) {
+        if (!gameInput || !e.isTrusted) return;
+        // A touchend/click from the move that was interrupted may still arrive
+        // after pageshow. Wait for a new press, key, or accessibility click.
+        if (asleep && e.type !== "keydown" && !(e.type === "click" && e.detail === 0)) return;
+        asleep = false;
+        if (explicitOn && !mediaSession) mediaPlayback(true);
+      }
       if (gameInput && !armedMusic) {
         armedMusic = true;
         if (feverActive) syncMusic();
       }
       const firstTouch = ios && !audio && gameInput;
-      if (audio?.state !== "running" && (firstTouch || audio || button.classList.contains("waiting")))
+      if (
+        (audio?.state !== "running" || !mix) &&
+        (firstTouch || audio || button.classList.contains("waiting"))
+      )
         wake(true, true);
     };
+    if (ios) {
+      field.addEventListener(
+        "pointerdown",
+        (e) => {
+          if (e.isTrusted && !document.hidden && e.target.closest(playControls)) asleep = false;
+        },
+        { capture: true, passive: true, signal },
+      );
+    }
     for (const type of ["pointerup", "touchend", "keydown", "click"]) {
       field.addEventListener(type, gesture, { capture: true, passive: true, signal });
     }

@@ -153,6 +153,8 @@ test("Menu visibility, account sessions, ranked results and one-click sharing", 
     assert.equal(await page.locator("#create-game [data-game=animal]").count(), 1);
     assert.equal(await page.locator("#create-game [data-game=food]").count(), 1);
     assert.equal(calls.length, 0);
+    const lobbyLoopPaused = () => page.locator("#silence-el").evaluate((el) => el.paused);
+    const wasPaused = await lobbyLoopPaused();
     const field = page.locator("#animalgame"),
       tiles = field.locator(".tile");
     const launch = async () => {
@@ -164,6 +166,7 @@ test("Menu visibility, account sessions, ranked results and one-click sharing", 
     };
     await launch();
     assert.equal(await tiles.count(), 63);
+    assert.equal(await lobbyLoopPaused(), true);
     assert.equal(calls[0].p_nick, nickname);
     assert.equal(calls[0].p_action, "board");
     if (admin) {
@@ -213,6 +216,7 @@ test("Menu visibility, account sessions, ranked results and one-click sharing", 
     await field.locator(".dismiss").tap();
     assert.equal(await popup.isVisible(), false);
     await field.locator(".return").tap();
+    assert.equal(await lobbyLoopPaused(), wasPaused);
     await menu();
     await launch();
     assert.equal(await sound.getAttribute("aria-pressed"), "false");
@@ -956,6 +960,85 @@ test("Sound warning retries on one speaker tap and the next normal tap mutes", a
   assert.equal(await page.evaluate(() => localStorage.getItem("animal-pang-sound:fixture")), "on");
   await sound.tap();
   assert.equal(await sound.getAttribute("aria-pressed"), "false");
+  assert.deepEqual(errors, []);
+});
+test("Sound keeps the iPhone output through blur and restores an explicit ON only on a game touch", async (t) => {
+  const { page, game, hint, signal, sound, errors } = await soundPhone(t, true);
+  await sound.tap();
+  await sound.tap();
+  await signal();
+  const before = await page.evaluate(() => window.contexts.length);
+  for (const event of ["blur", "visibilitychange"]) {
+    await page.evaluate((event) => {
+      if (event === "blur") {
+        window.dispatchEvent(new Event("blur"));
+        window.dispatchEvent(new Event("focus"));
+      } else {
+        for (const hidden of [true, false]) {
+          Object.defineProperty(document, "hidden", { value: hidden, configurable: true });
+          document.dispatchEvent(new Event("visibilitychange"));
+        }
+      }
+    }, event);
+    await page.waitForTimeout(180);
+    assert.equal(await page.evaluate(() => navigator.audioSession.type), "auto");
+    assert.equal(await page.evaluate(() => window.contexts.at(-1).state), "suspended");
+    await hint.tap();
+    await signal();
+    assert.equal(await page.evaluate(() => navigator.audioSession.type), "playback");
+    assert.equal(await page.evaluate(() => window.contexts.length), before);
+  }
+  await game.locator(".return").tap();
+  await page.evaluate(() => window.startRound());
+  await game.locator(".with-reactions").waitFor();
+  assert.equal(await page.evaluate(() => navigator.audioSession.type), "auto");
+  await hint.tap();
+  await signal();
+  assert.equal(await page.evaluate(() => navigator.audioSession.type), "playback");
+  await sound.tap();
+  assert.equal(await page.evaluate(() => navigator.audioSession.type), "auto");
+  assert.deepEqual(errors, []);
+});
+test("Sound plays the first animal tap after the iPhone output clock freezes", async (t) => {
+  const { page, tiles, errors } = await soundPhone(t, true);
+  await page.waitForTimeout(900);
+  await page.evaluate(async () => {
+    const ctx = window.contexts[0],
+      resume = ctx.resume.bind(ctx);
+    await ctx.suspend();
+    Object.defineProperty(ctx, "state", { value: "running", configurable: true });
+    ctx.resume = () => {
+      delete ctx.state;
+      return resume();
+    };
+  });
+  await Promise.all([
+    page.waitForFunction(() => window.hasSignal(), null, { polling: 16, timeout: 2600 }),
+    tiles.nth(0).tap(),
+  ]);
+  assert.equal(await page.evaluate(() => window.contexts.length), 1);
+  assert.deepEqual(errors, []);
+});
+test("Sound restarts a stuck iPhone interruption on the next touch without replacing the device", async (t) => {
+  const { page, hint, sound, signal, errors } = await soundPhone(t, true);
+  await page.waitForTimeout(750);
+  await page.evaluate(async () => {
+    const ctx = window.contexts[0],
+      suspend = ctx.suspend.bind(ctx),
+      resume = ctx.resume.bind(ctx);
+    await suspend();
+    Object.defineProperty(ctx, "state", { value: "interrupted", configurable: true });
+    ctx.suspend = () => {
+      delete ctx.state;
+      return suspend();
+    };
+    ctx.resume = () => (ctx.state === "interrupted" ? Promise.resolve() : resume());
+    ctx.dispatchEvent(new Event("statechange"));
+  });
+  await hint.tap();
+  await signal();
+  assert.equal(await page.evaluate(() => window.contexts.length), 1);
+  assert.ok(await sound.evaluate((el) => !el.classList.contains("waiting")));
   assert.deepEqual(errors, []);
 });
 test("Sound isolates a broken effect from active iPhone fever music", async (t) => {

@@ -66,6 +66,7 @@
   var voidReqFrom = null, voidReqGseq = 0, undoReqCtx = null;
   var beginReqCtx = null, swapReqCtx = null;
   var audioCtx = null, soundMuted = false, lastStoneCount = 0, stoneBuffer = null, stoneLoading = false, silenceEl = null;
+  var lobbyAudioOnHold = false;
   var inoutBuffer = null, inoutLoading = false, prevNicks = [], joinedAt = 0, firstPresenceAt = 0;
   var displayRoster = [], awayMembers = {}, awayTimers = {}, explicitLeaves = {};
   var winBuffer = null, winLoading = false;
@@ -692,8 +693,13 @@
     }
     if (id === "animal") {
       var player = me.nick;
+      var restoreLobbyAudio = pauseLobbyAudio();
       return ctrl.enter(screen, {
-        nickname: player, assetUrl: localAssetUrl, leave: leaveSolo,
+        nickname: player, assetUrl: localAssetUrl,
+        leave: function () {
+          leaveSolo();
+          restoreLobbyAudio();
+        },
         request: function (action, day, run, stats, signal) {
           if (!canSeeGame(id) || me.nick !== player) throw new Error("account");
           return foodRequest("animal_pang", {
@@ -5577,7 +5583,27 @@
   }
 
   // ---------- 사운드 ----------
+  // Animal Pang owns its audio while open. The lobby's silent media loop
+  // must not keep a second media session alive alongside it on iPhone.
+  function pauseLobbyAudio() {
+    var loopPlaying = silenceEl && !silenceEl.paused;
+    var contextRunning = audioCtx && audioCtx.state === "running" && audioCtx.suspend;
+    lobbyAudioOnHold = true;
+    try {
+      if (silenceEl) silenceEl.pause();
+      if (contextRunning) audioCtx.suspend().catch(function () {});
+    } catch (e) {}
+    return function () {
+      lobbyAudioOnHold = false;
+      if (document.hidden || soundMuted) return;
+      try {
+        if (contextRunning) audioCtx.resume().catch(function () {});
+      } catch (e) {}
+      if (loopPlaying) unlockSilentSwitch();
+    };
+  }
   function initAudio() {
+    if (lobbyAudioOnHold) return;
     try {
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       if (audioCtx.state === "suspended") audioCtx.resume();
@@ -7946,6 +7972,7 @@
 
     // 자동로그인 등으로 로그인 클릭이 없어도, 첫 사용자 상호작용에 소리 활성화(브라우저 자동재생 정책 해제)
     function unlockAudio() {
+      if (lobbyAudioOnHold) return;
       initAudio();
       if (audioCtx && audioCtx.state === "suspended" && audioCtx.resume) audioCtx.resume();
       if (audioCtx && audioCtx.state === "running") {
