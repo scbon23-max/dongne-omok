@@ -26,12 +26,12 @@ window.FoodHunt = (function () {
     retryStyle();
     const wrap = document.createElement("div");
     wrap.className = "board-wrap";
-    wrap.style.setProperty("--food-image", "url(" + api.assetUrl("food-hunt/foods.png") + ")");
     wrap.appendChild(template().cloneNode(true));
     root.appendChild(wrap);
-    const sprite = new Image();
-    sprite.onload = () => wrap.classList.add("illustrated");
-    sprite.src = api.assetUrl("food-hunt/foods.png");
+    // Resolve against the game page once. A relative CSS URL can use the nested stylesheet directory instead.
+    const spriteURL = new URL(api.assetUrl("food-hunt/foods.png"), document.baseURI).href;
+    const preload = new Image();
+    preload.src = spriteURL;
     screen.scrollTop = 0;
     const $ = id => root.getElementById(id);
     let timer, retryTimer, prizeTimer, request, disposed = false;
@@ -46,7 +46,6 @@ window.FoodHunt = (function () {
       window.removeEventListener("online", resume);
       document.removeEventListener("visibilitychange", resume);
       screen.removeEventListener("keydown", onKey);
-      sprite.onload = null;
       wrap.remove();
       api.leave();
     }
@@ -71,7 +70,7 @@ window.FoodHunt = (function () {
         if(blocked || !$('celebrate').hidden || data?.done || data?.opened.some(c=>c.i===i))return;
         if(!data){
           if(firstTap===null){firstTap=i;cell.classList.add('waiting')}
-          $('message').textContent='첫 칸을 선택했어요. 연결 중…';
+          $('food-status').textContent='첫 칸을 선택했어요. 연결 중…';
           return;
         }
         if(practice)return practiceTurn(i);
@@ -88,13 +87,24 @@ window.FoodHunt = (function () {
       icon.setAttribute('aria-hidden','true');
       const fallback=document.createElement('span');
       fallback.textContent=['🍙','🍗','🍰'][food];
-      icon.appendChild(fallback);
+      const image=document.createElement('img');
+      image.alt='';
+      image.draggable=false;
+      image.onload=()=>{
+        if(image.naturalWidth>0)icon.classList.add('ready');
+      };
+      image.onerror=()=>icon.classList.remove('ready');
+      icon.append(fallback,image);
+      image.src=spriteURL;
       return icon;
     }
     function hits(){return data.opened.filter(c=>c.food!==undefined)}
     function drawSlots(found){
       slots.forEach((slot,n)=>{
         const hit=found[n];
+        const key=hit?String(hit.food):'?';
+        if(slot.dataset.food===key)return;
+        slot.dataset.food=key;
         slot.classList.toggle('got',!!hit);
         slot.replaceChildren(hit?art(hit.food):mystery(),hit?names[hit.food]:'미발견');
       });
@@ -117,12 +127,14 @@ window.FoodHunt = (function () {
         btn.setAttribute('aria-label',label(i)+' '+(!c?(done?'미탐색':'열기'):c.food!==undefined?names[c.food]:c.d+'칸'));
         const style=!c?(done?'closed faded':'closed'):c.food!==undefined?'hit':'open d'+c.d;
         btn.className='tile '+style+(last&&c===last?' last':'');
-        if(c?.food!==undefined)btn.replaceChildren(art(c.food));
+        if(c?.food!==undefined){
+          if(!btn.firstElementChild?.classList.contains('f'+c.food))btn.replaceChildren(art(c.food));
+        }
         else btn.textContent=c?.d??'';
       });
       $('result').hidden=!done;
       $('result').textContent=testing?'테스트 결과 보기':practice?'연습 결과 보기':'오늘의 결과 보기';
-      $('message').textContent=done?opened.length+'번 만에 간식 세 가지를 다 찾았어요!':
+      $('food-status').textContent=done?opened.length+'번 만에 간식 세 가지를 다 찾았어요!':
         !last?'별을 눌러 간식 3개를 찾아보세요!':
         last.food!==undefined?names[last.food]+' 발견! 남은 간식까지의 거리예요.':
         label(last.i)+'에서 가장 가까운 간식까지 '+last.d+'칸';
@@ -270,6 +282,7 @@ window.FoodHunt = (function () {
       testing=true;
       clearTimeout(retryTimer);
       $('popup').close();
+      root.querySelector('.plate').replaceChildren();
       notice();
       startPractice();
       screen.scrollTop=0;
@@ -300,7 +313,7 @@ window.FoodHunt = (function () {
       $('progress').textContent=data.done?'3 / 3  ·  모두 찾았어요!':total+' / 3  ·  '+(3-total)+'개 남았어요';
       layer.setAttribute('aria-label', $('cheer').textContent+' '+$('progress').textContent+' · 닫기');
       layer.style.setProperty('--duration',duration+'ms');
-      const colors=['#ffdd79','#ff9a94','#7ef3d0','#ac95ff','#fffbee'];
+      const colors=['#ffd468','#f3612a','#0e2a3a','#38a69c','#ffffff'];
       const pieces=Array.from({length:32},(_,n)=>{
         const bit=document.createElement('i');
         const angle=n*Math.PI/16, radius=35+(n*13%24);
@@ -320,6 +333,7 @@ window.FoodHunt = (function () {
       clearTimeout(prizeTimer);
       $('celebrate').hidden=true;
       $('burst').replaceChildren();
+      $('prize').replaceChildren();
       if(data.done)finish();
       else cells[data.opened.at(-1).i].focus({preventScroll:true});
     }
@@ -357,7 +371,7 @@ window.FoodHunt = (function () {
       data=next;
       notice();
       draw();
-      if(changed)$('message').textContent='새 판이에요. 첫 칸을 골라 주세요.';
+      if(changed)$('food-status').textContent='새 판이에요. 첫 칸을 골라 주세요.';
       if(fresh?.food!==undefined){
         if($('popup').open)$('popup').close();
         showPrize(fresh.food);
@@ -430,7 +444,9 @@ window.FoodHunt = (function () {
     function resume(){
       if(document.hidden || disposed || blocked || testing)return;
       retryStyle();
-      if(!wrap.classList.contains('illustrated') && sprite.complete) sprite.src=api.assetUrl('food-hunt/foods.png');
+      for(const image of root.querySelectorAll('.art:not(.ready) img')){
+        if(image.complete && !image.naturalWidth)image.src=spriteURL;
+      }
       if(!available)load();
     }
     document.addEventListener('visibilitychange',resume);
