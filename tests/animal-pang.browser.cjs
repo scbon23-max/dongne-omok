@@ -248,11 +248,14 @@ test("Menu visibility, account sessions, ranked results and one-click sharing", 
     await page.close();
   }
 });
-async function phone(t, withPowers = false) {
+async function phone(t, withPowers = false, iphone = false) {
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   t.after(() => browser.close());
   const page = await browser.newPage({
     viewport: { width: 320, height: 610 },
+    ...(iphone
+      ? { isMobile: true, userAgent: require("playwright-core").devices["iPhone 13"].userAgent }
+      : {}),
     hasTouch: true,
     reducedMotion: "no-preference",
   });
@@ -470,16 +473,33 @@ test("Power badges, range previews, reaction sprites and guide fit a small phone
   assert.deepEqual(errors, []);
 });
 // Observe the real Web Audio output from Animal Pang in headless Chrome. Do not touch device volume.
-async function soundPhone(t) {
-  const phoneGame = await phone(t);
+async function soundPhone(t, iphone = false) {
+  const phoneGame = await phone(t, false, iphone);
   const { page, game } = phoneGame;
-  await page.evaluate(() => {
+  await page.evaluate((iphone) => {
+    if (iphone)
+      Object.defineProperty(navigator, "audioSession", { configurable: true, value: { type: "auto" } });
     const Native = window.AudioContext;
     window.contexts = [];
+    window.toneCount = 0;
+    window.primes = [];
     window.AudioContext = class extends Native {
       constructor(options) {
         super(options);
         window.contexts.push(this);
+      }
+      createBufferSource() {
+        const node = super.createBufferSource();
+        const start = node.start.bind(node);
+        node.start = (...args) => {
+          if (node.buffer?.length === 1) window.primes.push(navigator.userActivation.isActive);
+          return start(...args);
+        };
+        return node;
+      }
+      createOscillator() {
+        window.toneCount++;
+        return super.createOscillator();
       }
       createGain() {
         const node = super.createGain();
@@ -499,7 +519,7 @@ async function soundPhone(t) {
       ctx.meter.getFloatTimeDomainData(pcm);
       return pcm.some((v) => Math.abs(v) > 0.002);
     };
-  });
+  }, iphone);
   const signal = () => page.waitForFunction(() => window.hasSignal(), null, { timeout: 2500 });
   const sound = game.locator("#pd-sound"),
     hint = game.locator("#pd-hint");
@@ -507,6 +527,49 @@ async function soundPhone(t) {
   await signal();
   return { ...phoneGame, signal, sound, hint };
 }
+test("Sound on iPhone primes inside a user gesture and scopes explicit media playback to the game", async (t) => {
+  const { page, game, sound, signal, errors } = await soundPhone(t, true);
+  assert.equal(await page.evaluate(() => window.primes[0]), true);
+  assert.equal(await page.evaluate(() => navigator.audioSession.type), "auto");
+  await sound.tap();
+  await sound.tap();
+  await signal();
+  assert.equal(await page.evaluate(() => navigator.audioSession.type), "playback");
+  await sound.tap();
+  assert.equal(await page.evaluate(() => navigator.audioSession.type), "auto");
+  await sound.tap();
+  await game.locator(".return").tap();
+  assert.equal(await page.evaluate(() => navigator.audioSession.type), "auto");
+  assert.deepEqual(errors, []);
+});
+test("Sound on iPhone drops a mid-match burst after switching apps and plays on the next touch", async (t) => {
+  const { page, game, tiles, sound, hint, signal, errors } = await soundPhone(t, true);
+  await sound.tap();
+  await sound.tap();
+  await tiles.nth(3).tap();
+  await page.evaluate(() => {
+    window.addEventListener(
+      "pointerup",
+      () => {
+        window.beforeSwitch = window.toneCount;
+        window.dispatchEvent(new Event("pagehide"));
+        window.dispatchEvent(new Event("pageshow"));
+        window.dispatchEvent(new Event("focus"));
+      },
+      { once: true },
+    );
+  });
+  await tiles.nth(4).tap();
+  await game.locator(".score-replay:enabled").waitFor();
+  assert.equal(await page.evaluate(() => window.toneCount - window.beforeSwitch), 0);
+  assert.equal(await page.evaluate(() => navigator.audioSession.type), "auto");
+  assert.equal(await page.evaluate(() => window.hasSignal()), false);
+  assert.equal(await game.locator("#pd-left").textContent(), "19");
+  await hint.tap();
+  await signal();
+  assert.equal(await page.evaluate(() => window.primes.at(-1)), true);
+  assert.deepEqual(errors, []);
+});
 test("Sound replaces a closed output and a failed resume never changes the player's preference", async (t) => {
   const { page, sound, hint, signal, errors } = await soundPhone(t);
   await page.evaluate(() => window.contexts.at(-1).close());

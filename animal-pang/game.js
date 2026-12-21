@@ -332,9 +332,40 @@ window.AnimalPang = (() => {
   }
   function gameSound(field, key, signal) {
     const button = field.querySelector("#pd-sound");
+    const ios =
+      /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     let enabled = true,
       asleep = document.hidden;
     let audio, master, mix, queued, waking, watchdog;
+    let epoch = 0,
+      mediaSession = null;
+    // Only an explicit tap to enable sound may request exclusive media playback.
+    // A saved preference, an app switch and an ordinary move must never take it.
+    function mediaPlayback(on) {
+      if (!ios) return;
+      try {
+        if (on) {
+          const session = navigator.audioSession;
+          if (session?.type !== "auto") return;
+          session.type = "playback";
+          mediaSession = session;
+        } else if (mediaSession?.type === "playback") {
+          mediaSession.type = "auto";
+        }
+      } catch {
+        // Older iOS browsers only support the normal Web Audio path.
+      } finally {
+        if (!on) mediaSession = null;
+      }
+    }
+    function prime(ctx) {
+      // Start a single silent frame synchronously inside the touch, before resume() settles.
+      const frame = ctx.createBufferSource();
+      frame.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+      frame.connect(master);
+      frame.start();
+    }
     try {
       enabled = localStorage.getItem(key) !== "off";
     } catch {}
@@ -379,7 +410,10 @@ window.AnimalPang = (() => {
       if (retry) {
         queued = recent;
         wake(false);
-      } else display(true);
+      } else {
+        mediaPlayback(false);
+        display(true);
+      }
     }
     function ready(ctx, retry) {
       if (!active() || audio !== ctx || ctx.state !== "running") return;
@@ -422,10 +456,13 @@ window.AnimalPang = (() => {
           master = audio.createGain();
           master.connect(audio.destination);
           audio.onstatechange = (event) => {
-            if (event.target === audio && waking && audio.state === "running") ready(audio, waking.retry);
+            if (event.target !== audio) return;
+            if (ios && audio.state === "interrupted" && !waking) pause();
+            else if (waking && audio.state === "running") ready(audio, waking.retry);
           };
         }
         const ctx = audio;
+        if (ios && gesture) prime(ctx);
         if (ctx.state === "running") return ready(ctx, retry);
         if (waking && !gesture) return;
         // A touch can authorize a pending resume. Repeated taps must not extend the timeout.
@@ -449,16 +486,24 @@ window.AnimalPang = (() => {
           });
       } catch {
         release();
+        mediaPlayback(false);
         display(true);
       }
     }
     function play(name, options) {
       if (!active()) return;
       queued = { name, options, at: performance.now() };
-      wake();
+      wake(true, name === "on");
+    }
+    function endSession() {
+      epoch++;
+      release();
+      mediaPlayback(false);
     }
     function pause() {
       asleep = true;
+      if (ios) return endSession();
+      epoch++;
       clearOutput();
       if (audio && audio.state === "running") {
         try {
@@ -477,23 +522,39 @@ window.AnimalPang = (() => {
         localStorage.setItem(key, enabled ? "on" : "off");
       } catch {}
       display();
-      if (enabled) play("on");
-      else release();
+      if (enabled) {
+        if (!document.hidden) asleep = false;
+        if (active()) mediaPlayback(true);
+        play("on");
+      } else endSession();
     };
     const gesture = (e) => {
-      if (e.target.closest("#pd-sound")) return;
-      if (audio?.state !== "running" && (audio || button.classList.contains("waiting"))) wake(true, true);
+      if (e.target.closest("#pd-sound") || !enabled || document.hidden) return;
+      if (ios && e.isTrusted) asleep = false;
+      const firstTouch = ios && !audio && e.target.closest(".board, .punch, .tip, .score-replay");
+      if (audio?.state !== "running" && (firstTouch || audio || button.classList.contains("waiting")))
+        wake(true, true);
     };
     for (const type of ["pointerup", "touchend", "keydown", "click"]) {
       field.addEventListener(type, gesture, { capture: true, passive: true, signal });
     }
     document.addEventListener("visibilitychange", () => (document.hidden ? pause() : restore()), { signal });
     window.addEventListener("pagehide", pause, { signal });
+    if (ios) window.addEventListener("blur", pause, { signal });
     window.addEventListener("pageshow", restore, { signal });
     window.addEventListener("focus", restore, { signal });
-    signal.addEventListener("abort", release, { once: true });
+    signal.addEventListener("abort", endSession, { once: true });
     display();
-    return play;
+    return {
+      play,
+      // Animation steps may finish after an app switch or mute. Never replay that turn.
+      turn() {
+        const started = epoch;
+        return (name, options) => {
+          if (epoch === started) play(name, options);
+        };
+      },
+    };
   }
   const markup = `<div id="pang-day">
 <div class="mast">
@@ -1191,7 +1252,8 @@ window.AnimalPang = (() => {
       if (!el.animate || reduced()) return;
       return el.animate(keys, { duration: time, easing: "ease-out", ...options });
     }
-    const playCue = gameSound(field, "animal-pang-sound:" + api.nickname, lifetime.signal);
+    const sound = gameSound(field, "animal-pang-sound:" + api.nickname, lifetime.signal);
+    const playCue = sound.play;
 
     const help = "밀어서 같은 동물 3마리!";
     const tip = $(".power-tip");
@@ -1606,7 +1668,7 @@ window.AnimalPang = (() => {
       if (!review) {
         recent.textContent =
           title + " +" + num(gain) + "점" + (detail.length ? " · " + detail.join(" · ") : "");
-        if (big || created) playCue(fever ? "fever" : bonus ? "stage" : "reward");
+        if (big || created) data.cue(fever ? "fever" : bonus ? "stage" : "reward");
         if (special) confetti(!!big);
         if (big)
           animate(
@@ -1738,9 +1800,20 @@ window.AnimalPang = (() => {
         const turn = play(i, j, stamp);
         pulseTurn = !!turn && !document.hidden && vibrateOn;
         if (turn) recordMove(i, j, stamp);
-        const award = { stamp, n: 0, gain: 0, hits: 0, coins: 0, power: 0, reward: turn?.won || 0, rows: [] };
+        const turnCue = sound.turn();
+        const award = {
+          stamp,
+          n: 0,
+          gain: 0,
+          hits: 0,
+          coins: 0,
+          power: 0,
+          reward: turn?.won || 0,
+          rows: [],
+          cue: turnCue,
+        };
         const pan = (x(i) / (W - 1) - 0.5) * 0.76;
-        if (!stamp) playCue("slide", { pan });
+        if (!stamp) turnCue("slide", { pan });
         if (stamp) {
           punch.disabled = true;
           arm(false);
@@ -1763,7 +1836,7 @@ window.AnimalPang = (() => {
             ],
             222,
           );
-          playCue("punch");
+          turnCue("punch");
           pulse(30, reduced() ? 0 : 135);
           await delay(228);
           paw.remove();
@@ -1788,7 +1861,7 @@ window.AnimalPang = (() => {
           }
           if (!turn) {
             msg.textContent = "다시 해봐요. 횟수는 그대로!";
-            playCue("miss");
+            turnCue("miss");
             return;
           }
           paint(exchange(before, i, j), marks);
@@ -1803,7 +1876,7 @@ window.AnimalPang = (() => {
             squares = true;
             if (!reduced()) {
               sendStars(step);
-              playCue("square", { pan });
+              turnCue("square", { pan });
               await delay(288);
             }
           }
@@ -1814,7 +1887,7 @@ window.AnimalPang = (() => {
           const power = collectAward(award, step);
           const last = step.n === turn.steps.length;
           if (!reduced() || last)
-            playCue("burst", {
+            turnCue("burst", {
               combo: step.n,
               pan,
               large: step.hit.length >= 7,
@@ -1897,7 +1970,7 @@ window.AnimalPang = (() => {
         if (!game.left) {
           await delay(1500);
           hideAward();
-          playCue("final");
+          turnCue("final");
           animate(
             $(".finish"),
             [
