@@ -34,7 +34,7 @@
 })();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
-<meta name="app-build" content="20261221-snack-core-v11">
+<meta name="app-build" content="20261221-snack-ux-v12">
 <title>동네 운동회 게임방</title>
 <meta property="og:type" content="website">
 <meta property="og:title" content="동네 운동회 게임방">
@@ -106,31 +106,40 @@
 <body>
 <section id="foodgame" class="screen hidden" aria-label="간식 찾기"></section>
 <template id="food-template">
-<main>
+<main tabindex="-1">
 <header>
- <button id="back" aria-label="게임방으로 돌아가기">‹ 로비</button>
+ <button id="back" aria-label="게임방으로 돌아가기"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>로비</button>
  <div><div class="eyebrow">동네운동회 <span>✦</span> <time id="date">오늘</time></div>
  <h1>오늘의 <em>간식 찾기</em></h1></div>
  <button class="history" id="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-8m8 8V4m8 16V9"/></svg>기록·순위</button>
 </header>
 <div id="trial-panel" hidden><span id="trial-label" role="status">공식 모드 · 순위 반영</span><button class="trial-start" hidden>테스트 시작</button><button id="trial-return" hidden>공식 복귀</button></div>
-<div class="menu" aria-label="찾은 순서">
- <div></div><div></div><div></div>
+<div class="tray">
+ <div class="menu" aria-label="찾은 순서"><div></div><div></div><div></div></div>
+ <div class="counts">
+  <span>발견 <b id="found">0 / 3</b></span>
+  <span>시도 <b id="tries">0회</b></span>
+ </div>
 </div>
 <div id="network" role="status" hidden><span id="notice"></span><button id="retry" type="button">다시 연결</button></div>
-<div class="bar"><span>찾은 간식 <b id="found">0 / 3</b></span><span>시도 <b id="tries">0회</b></span><button id="open-book" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>도감</button><button id="rules">놀이 방법 <span>?</span></button></div>
-<span class="sr-status" role="status" id="food-status"></span>
-<div class="grid" id="grid" role="group" aria-label="가로 7칸 세로 9칸"></div>
-<button class="main" id="result" hidden>오늘의 결과 보기</button>
+<div class="play-message">
+ <div id="hint"><span id="hint-mark" aria-hidden="true">✦</span><span id="food-status" role="status" aria-atomic="true">별을 눌러 간식 3개를 찾아보세요!</span></div>
+ <button class="main" id="result" hidden>오늘의 결과 보기</button>
+</div>
+<div class="board-space"><div class="grid" id="grid" role="group" aria-label="가로 7칸 세로 9칸"></div></div>
+<div class="actions">
+ <button id="open-book" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>간식 도감</button>
+ <button id="rules"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.5 2.6Q12 12.5 12 14M12 17h.01"/></svg>놀이 방법</button>
+</div>
 <button id="celebrate" type="button" hidden aria-label="발견 효과 닫기"><span class="rays"></span><span id="burst"></span><span id="prize"></span><strong id="cheer"></strong><span id="progress"></span></button>
 </main>
 <dialog id="popup" aria-labelledby="title">
- <div class="row"><h2 id="title"></h2><button id="close" aria-label="닫기">×</button></div>
+ <div class="row panel-heading"><button id="panel-back" aria-label="결과로 돌아가기" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 5l-7 7 7 7"/></svg></button><h2 id="title" tabindex="-1"></h2><button id="close" aria-label="닫기">×</button></div>
  <section id="help" hidden>
  <div class="food-guide">
-  <p>숫자는 가장 가까운 간식까지의 거리!</p>
+  <p>별을 눌러 간식 3개를 찾아요.</p>
   <div class="steps" aria-label="오른쪽으로 두 칸 가면 발견"><b>2</b>→<b>1</b>→<b>🎁</b></div>
-  <p>상하좌우로 세고, 적은 시도로 3개 찾기!</p>
+  <p>숫자는 가장 가까운 간식까지의 칸 수예요.<br>상하좌우로 세고, 간식을 찾으면 거리가 바뀌어요.</p>
  </div>
  </section>
  <section id="book" hidden>
@@ -139,7 +148,9 @@
    <div class="row"><strong id="book-count"></strong><span id="book-total"></span></div>
    <progress id="book-meter" aria-label="수집한 종류"></progress>
   </div>
-  <div class="book-tabs"><button id="book-all">전체</button><button id="book-owned">찾은 간식</button></div>
+  <div class="tabs book-tabs" role="group" aria-label="도감 필터">
+   <button id="book-all">전체</button><button id="book-owned">찾은 간식</button><button id="book-missing">미발견</button>
+  </div>
   <div id="book-grid"></div>
  </div>
  <p role="status" id="book-state"></p><button id="book-retry" hidden>다시 시도</button>
@@ -152,6 +163,11 @@
  </div>
  </section>
  <section id="records" hidden>
+ <div class="tabs record-tabs" role="group" aria-label="기록 선택">
+  <button id="rank-tab" aria-controls="ranking" aria-pressed="true">날짜별 순위</button>
+  <button id="personal-tab" aria-controls="personal" aria-pressed="false">내 기록</button>
+ </div>
+ <div id="ranking">
  <div class="day-picker">
   <button id="prev-day" aria-label="이전 참여일">‹</button>
   <input type="date" id="rank-day" aria-label="순위 날짜">
@@ -160,14 +176,20 @@
  </div>
  <div class="rank-head"><b id="rank-info" role="status"></b><button id="rank-refresh">새로고침</button></div>
  <div id="players"></div>
- <small>완주한 사람 중 시도가 적을수록 높은 순위예요. 동점은 공동 순위예요.</small>
- <h3>내 전체 기록</h3>
+ <small>시도가 적을수록 높은 순위예요. 동점은 공동 순위예요.</small>
+ </div>
+ <div id="personal" hidden>
  <div id="metrics"></div>
  <div id="past"></div>
+ </div>
  </section>
  <section id="finish" hidden>
- <div class="plate"></div><div id="score"></div>
- <div id="share" aria-label="공유할 결과" hidden></div>
+ <div class="plate"></div>
+ <div id="summary">
+  <div><span>시도 횟수</span><b id="score"></b></div>
+  <div id="place-box"><span>현재 순위</span><b id="my-place" role="status"></b></div>
+ </div>
+ <details id="preview"><summary>공유 문구 미리보기</summary><div id="share" hidden></div></details>
  <button class="main" id="club-share" type="button" disabled hidden>운동회 톡방에 공유</button>
  <p id="feedback" role="status"></p>
  <div class="finish-links"><button id="result-book">내 도감</button><button id="result-rank">기록·순위</button><button class="trial-start" hidden>테스트 시작</button></div>

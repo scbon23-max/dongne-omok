@@ -46,10 +46,13 @@ window.FoodHunt = (function () {
     }
     function show(id, title) {
       cancel();
+      if (id === "finish" || !popup.open) $("panel-back").hidden = true;
+      else if (active("finish")) $("panel-back").hidden = false;
       for (const panel of ["book", "records", "help", "finish"]) $(panel).hidden = panel !== id;
       $("title").textContent = title;
       if (!popup.open) popup.showModal();
       popup.scrollTop = 0;
+      $("title").focus({ preventScroll: true });
     }
     function active(id) {
       return popup.open && !$(id).hidden;
@@ -123,6 +126,7 @@ window.FoodHunt = (function () {
         info.tries !== board.opened.length
       ) {
         status = null;
+        if (!$("my-place").dataset.loaded) $("my-place").textContent = "—";
         const reason = {
           day: "오늘 완주한 기록만 공유할 수 있어요.",
           account: "다시 로그인해 주세요.",
@@ -135,6 +139,9 @@ window.FoodHunt = (function () {
         return;
       }
       status = info.status;
+      $("my-place").dataset.loaded = "true";
+      $("my-place").textContent = (info.tied ? "공동 " : "") + info.place + "위";
+      $("preview").hidden = false;
       $("share").textContent =
         "🍪 오늘의 간식 찾기\n" +
         board.nickname +
@@ -158,7 +165,8 @@ window.FoodHunt = (function () {
   }
 
   function setupBook({ $, api, panel, current, art }) {
-    let ownedOnly = false;
+    let selectedFilter;
+    const filters = ["all", "owned", "missing"];
     const list = $("book-grid");
     function detail(id, item, card) {
       const offset = list.scrollTop;
@@ -178,16 +186,26 @@ window.FoodHunt = (function () {
       };
       $("book-return").focus({ preventScroll: true });
     }
-    function filter(owned) {
-      ownedOnly = owned;
-      $("book-all").setAttribute("aria-pressed", String(!owned));
-      $("book-owned").setAttribute("aria-pressed", String(owned));
-      // Reuse the existing sticker nodes and decoded sprites.
+    function filter(mode) {
+      selectedFilter = mode;
+      for (const id of filters) $("book-" + id).setAttribute("aria-pressed", String(id === mode));
       const cards = [...list.children];
-      cards.sort((a, b) => (owned ? b.dataset.count - a.dataset.count : 0) || a.dataset.id - b.dataset.id);
-      for (const card of cards) card.hidden = owned && card.classList.contains("locked");
+      cards.sort(
+        (a, b) => (mode === "owned" ? b.dataset.count - a.dataset.count : 0) || a.dataset.id - b.dataset.id
+      );
+      let shown = 0;
+      for (const card of cards) {
+        const locked = card.classList.contains("locked");
+        card.hidden = mode === "owned" ? locked : mode === "missing" ? !locked : false;
+        if (!card.hidden) shown++;
+      }
       list.replaceChildren(...cards);
       list.scrollTop = 0;
+      $("book-state").textContent = shown
+        ? ""
+        : mode === "missing"
+          ? "모든 간식을 찾았어요!"
+          : "공식 판에서 간식을 찾으면 여기에 모여요.";
     }
     function renderBook(collection) {
       const owned = collection.size;
@@ -212,15 +230,12 @@ window.FoodHunt = (function () {
         cards.appendChild(card);
       }
       list.replaceChildren(cards);
-      filter(false);
-      $("book-state").textContent = owned ? "" : "공식 판에서 간식을 찾으면 여기에 모여요.";
+      filter("all");
     }
-    $("book-all").onclick = () => {
-      if (ownedOnly) filter(false);
-    };
-    $("book-owned").onclick = () => {
-      if (!ownedOnly) filter(true);
-    };
+    for (const mode of filters)
+      $("book-" + mode).onclick = () => {
+        if (selectedFilter !== mode) filter(mode);
+      };
     async function openBook() {
       if (!current()) return;
       $("book-return").onclick = null;
@@ -244,6 +259,15 @@ window.FoodHunt = (function () {
 
   function setupRecords({ $, api, panel, current }) {
     let selectedDay, previousDay, nextDay;
+    function showRanking(ranking) {
+      $("ranking").hidden = !ranking;
+      $("personal").hidden = ranking;
+      $("rank-tab").setAttribute("aria-pressed", String(ranking));
+      $("personal-tab").setAttribute("aria-pressed", String(!ranking));
+      $("popup").scrollTop = 0;
+    }
+    $("rank-tab").onclick = () => showRanking(true);
+    $("personal-tab").onclick = () => showRanking(false);
     function renderPlayers(board) {
       const { day, today, people } = board;
       const field = $("rank-day");
@@ -333,10 +357,12 @@ window.FoodHunt = (function () {
         row.append(score.day, b);
         $("past").append(row);
         row.onclick = () => {
+          showRanking(true);
+          $("rank-tab").focus({ preventScroll: true });
           loadRank(score.day);
-          $("popup").scrollTop = 0;
         };
       }
+      showRanking(true);
       panel.show("records", "기록·순위");
       $("rank-day").value = data.day;
       loadRank(null);
@@ -406,7 +432,7 @@ window.FoodHunt = (function () {
     }
     screen.addEventListener("keydown", onKey);
     $("back").onclick = leave;
-    $("back").focus({ preventScroll: true });
+    root.querySelector("main").focus({ preventScroll: true });
     const panel = dialogs($);
     const current = () =>
       !disposed && !blocked && !practice && !trialBusy && $("celebrate").hidden ? data : null;
@@ -429,6 +455,7 @@ window.FoodHunt = (function () {
     const cells = Array.from({ length: cellCount }, (_, i) => {
       const cell = document.createElement("button");
       cell.className = "tile closed";
+      cell.tabIndex = i === 0 ? 0 : -1;
       cell.setAttribute("aria-label", label(i));
       cell.onclick = () => {
         if (blocked || trialBusy || !$("celebrate").hidden || data?.done || data?.opened.some((c) => c.i === i))
@@ -448,6 +475,30 @@ window.FoodHunt = (function () {
       };
       $("grid").appendChild(cell);
       return cell;
+    });
+    // A single tab stop for the board. Arrow keys move focus without spending a turn.
+    let cursor = 0;
+    $("grid").addEventListener("focusin", (event) => {
+      const next = cells.indexOf(event.target);
+      if (next < 0 || next === cursor) return;
+      cells[cursor].tabIndex = -1;
+      cursor = next;
+      cells[cursor].tabIndex = 0;
+    });
+    $("grid").addEventListener("keydown", (event) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const col = cursor % columns;
+      const next = {
+        ArrowLeft: cursor - (col === 0 ? 0 : 1),
+        ArrowRight: cursor + (col === columns - 1 ? 0 : 1),
+        ArrowDown: cursor + columns,
+        ArrowUp: cursor - columns,
+        Home: cursor - col,
+        End: cursor - col + columns - 1
+      }[event.key];
+      if (!Number.isInteger(next)) return;
+      event.preventDefault();
+      cells[next]?.focus();
     });
     function label(i) {
       return "ABCDEFG"[i % columns] + (1 + Math.floor(i / columns));
@@ -499,24 +550,41 @@ window.FoodHunt = (function () {
       });
       $("result").hidden = !done;
       $("result").textContent = testing ? "테스트 결과 보기" : practice ? "연습 결과 보기" : "오늘의 결과 보기";
+      $("hint").hidden = done;
+      const distance = last?.d;
+      $("hint-mark").textContent = distance ?? (last ? "✓" : "✦");
+      $("hint").dataset.distance = distance ?? "";
       $("food-status").textContent = done
         ? opened.length + "번 만에 간식 세 가지를 다 찾았어요!"
         : !last
           ? "별을 눌러 간식 3개를 찾아보세요!"
           : last.food !== undefined
-            ? names[last.food] + " 발견! 남은 간식까지의 거리예요."
-            : label(last.i) + "에서 가장 가까운 간식까지 " + last.d + "칸";
+            ? "남은 간식까지의 거리로 바뀌었어요."
+            : last.d === 1
+              ? "바로 옆이나 위아래에 간식이 있어요!"
+              : "가장 가까운 간식까지 " + last.d + "칸 남았어요.";
     }
     function finish() {
       if (!data?.done) return;
       const n = data.opened.length;
-      $("score").textContent = n + "번 만에 완성한 오늘의 간식";
-      root.querySelector(".plate").replaceChildren(...hits().map((c) => art(c.food)));
+      $("score").textContent = n + "회";
+      $("place-box").hidden = !!practice;
+      $("my-place").textContent = "확인 중";
+      delete $("my-place").dataset.loaded;
+      $("preview").open = false;
+      $("preview").hidden = true;
+      root.querySelector(".plate").replaceChildren(
+        ...hits().map((c) => {
+          const item = document.createElement("div");
+          item.append(art(c.food), names[c.food]);
+          return item;
+        })
+      );
       $("club-share").hidden = $("share").hidden = !!practice;
       $("feedback").textContent = "";
       $("result-book").hidden = $("result-rank").hidden = !!practice;
       if (practice) {
-        $("score").textContent = (testing ? "테스트 완주 · " : "연습판 완주 · ") + n + "회";
+        $("score").textContent = n + "회 · 기록 제외";
         panel.show("finish", testing ? "테스트 성공!" : "연습 성공!");
         return;
       }
@@ -524,7 +592,7 @@ window.FoodHunt = (function () {
       $("share").textContent = data.nickname + "님 · " + n + "번 만에 완주";
       previewShare();
     }
-    $("result").onclick = finish;
+    $("result").onclick = $("panel-back").onclick = finish;
 
     // Trial requests return only fresh test layouts. Trial moves never call the daily RPC.
     const trialButtons = [...root.querySelectorAll(".trial-start")];

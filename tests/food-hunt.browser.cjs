@@ -244,3 +244,67 @@ test("a failed trial cannot accidentally play the official board", async (t) => 
   await p.locator(".tile").nth(7).click();
   assert.equal(await p.evaluate(() => calls.length), 1);
 });
+
+test("all nine rows and the action buttons fit compact portrait screens", async (t) => {
+  const p = await room(t);
+  await p.addStyleTag({ content: "body{margin:0}#foodgame{height:100dvh;overflow:auto}" });
+  for (const [width, height] of [
+    [320, 568],
+    [360, 640],
+    [375, 667],
+    [390, 844],
+    [430, 932]
+  ]) {
+    await p.setViewportSize({ width, height });
+    const layout = await p.evaluate(() => {
+      const root = screenNode.shadowRoot;
+      const box = (selector) => root.querySelector(selector).getBoundingClientRect();
+      return {
+        fits: box(".tile:last-child").bottom <= innerHeight && box("#rules").bottom <= innerHeight,
+        width: screenNode.scrollWidth <= innerWidth,
+        noOverlap: box("#grid").bottom <= box("#open-book").top,
+        hint: box("#food-status").height > 0,
+        cell: Math.floor(box(".tile").height)
+      };
+    });
+    assert(
+      layout.fits && layout.width && layout.noOverlap && layout.hint && layout.cell >= 29,
+      JSON.stringify({ width, height, ...layout })
+    );
+  }
+});
+test("arrow keys move without playing, Enter reveals the hinted distance", async (t) => {
+  const p = await room(t);
+  await p.locator(".tile").first().focus();
+  for (const key of ["ArrowLeft", "ArrowRight", "ArrowDown"]) await p.keyboard.press(key);
+  assert.deepEqual(await p.evaluate(() => calls), []);
+  await p.keyboard.press("Enter");
+  await p.locator("#hint-mark").filter({ hasText: "1" }).waitFor();
+  assert.deepEqual(await p.evaluate(() => calls), [["2026-12-21", 8]]);
+  assert.equal(await p.locator('.tile[tabindex="0"]').count(), 1);
+  await p.keyboard.press("Tab");
+  assert(await p.locator("#open-book").evaluate((el) => el.matches(":focus")));
+});
+test("result, share preview, album filters and personal records never send on navigation", async (t) => {
+  const p = await room(t, true);
+  await p.click("#result");
+  await p.locator("#my-place").filter({ hasText: "공동 1위" }).waitFor();
+  await p.click("#preview summary");
+  assert(await p.isVisible("#share"));
+  await p.click("#result-book");
+  await p.locator("#book-missing").click();
+  assert.equal(await p.locator(".sticker:visible").count(), 72);
+  await p.click("#book-all");
+  assert.equal(await p.locator(".sticker:visible").count(), 73);
+  assert(await p.locator(".sticker .art").evaluateAll((icons) => icons.every((i) => i.offsetHeight > 20)));
+  await p.click("#panel-back");
+  await p.click("#result-rank");
+  await p.click("#personal-tab");
+  assert(await p.isVisible("#metrics"));
+  assert.equal(await p.isVisible("#ranking"), false);
+  await p.click("#rank-tab");
+  assert(await p.isVisible("#ranking"));
+  await p.click("#panel-back");
+  assert(await p.isVisible("#score"));
+  assert.deepEqual(await p.evaluate(() => sends), []);
+});
