@@ -34,7 +34,7 @@
 })();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
-<meta name="app-build" content="20261221-snack-v3">
+<meta name="app-build" content="20261221-snack-ranks-v4">
 <title>동네 운동회 게임방</title>
 <meta property="og:type" content="website">
 <meta property="og:title" content="동네 운동회 게임방">
@@ -111,8 +111,9 @@
  <button id="back" aria-label="게임방으로 돌아가기">‹ 로비</button>
  <div><div class="eyebrow">동네운동회 <span>✦</span> <time id="date">오늘</time></div>
  <h1>오늘의 <em>간식 찾기</em></h1></div>
- <button class="history" id="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-8m8 8V4m8 16V9"/></svg>내 기록</button>
+ <button class="history" id="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-8m8 8V4m8 16V9"/></svg>기록·순위</button>
 </header>
+<div id="trial-panel" hidden><span id="trial-label">테스트 전용</span><button class="trial-start">다시 하기</button><button id="trial-return" hidden>공식 판으로</button></div>
 <div class="menu" aria-label="찾은 순서">
  <div></div><div></div><div></div>
 </div>
@@ -134,14 +135,25 @@
  </div>
  </section>
  <section id="records" hidden>
- <div id="metrics"></div><div id="past"></div>
- <small>게임방 계정의 전체 완주 통계와 최근 10판을 보여 드려요.</small>
+ <div class="day-picker">
+  <button id="prev-day" aria-label="이전 참여일">‹</button>
+  <input type="date" id="rank-day" aria-label="순위 날짜">
+  <button id="next-day" aria-label="다음 참여일">›</button>
+  <button id="rank-today">오늘</button>
+ </div>
+ <div class="rank-head"><b id="rank-info" role="status"></b><button id="rank-refresh">새로고침</button></div>
+ <div id="players"></div>
+ <small>완주한 사람 중 시도가 적을수록 높은 순위예요. 동점은 공동 순위예요.</small>
+ <h3>내 전체 기록</h3>
+ <div id="metrics"></div>
+ <div id="past"></div>
  </section>
  <section id="finish" hidden>
  <div class="plate"></div><div id="score"></div>
  <textarea id="share" rows="4" readonly aria-label="공유할 결과"></textarea>
  <button class="main" id="copy">카톡용 결과 복사</button>
  <p id="feedback" role="status"></p>
+ <div class="finish-links"><button id="result-rank">기록·순위</button><button class="trial-start" hidden>다시 하기</button></div>
  </section>
 </dialog>
 </template>

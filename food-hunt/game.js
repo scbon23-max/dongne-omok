@@ -42,6 +42,7 @@ window.FoodHunt = (function () {
       clearTimeout(retryTimer);
       clearTimeout(prizeTimer);
       request?.abort();
+      cancelRank();
       window.removeEventListener("online", resume);
       document.removeEventListener("visibilitychange", resume);
       screen.removeEventListener("keydown", onKey);
@@ -61,6 +62,7 @@ window.FoodHunt = (function () {
     const slots=[...root.querySelectorAll('.menu div')];
     let data, pending=null, busy=false, blocked=false, failures=0;
     let practice=null, available=null, firstTap=null;
+    let testing=false, official=null;
     const cells=Array.from({length:77},(_,i)=>{
       const cell=document.createElement('button');
       cell.className='tile closed';
@@ -102,9 +104,10 @@ window.FoodHunt = (function () {
       const last=opened.at(-1);
       const map=new Map(opened.map(c=>[c.i,c]));
       const found=hits();
+      updateTrial();
       $('history').disabled=!!practice;
       $('date').dateTime=day||'';
-      $('date').textContent=practice?'연습판':Number(day.slice(5,7))+'월 '+Number(day.slice(-2))+'일';
+      $('date').textContent=testing?'테스트':practice?'연습판':Number(day.slice(5,7))+'월 '+Number(day.slice(-2))+'일';
       $('found').textContent=found.length+' / 3';
       $('tries').textContent=opened.length+'회';
       drawSlots(found);
@@ -118,6 +121,7 @@ window.FoodHunt = (function () {
         else btn.textContent=c?.d??'';
       });
       $('result').hidden=!done;
+      $('result').textContent=testing?'테스트 결과 보기':practice?'연습 결과 보기':'오늘의 결과 보기';
       $('message').textContent=done?opened.length+'번 만에 간식 세 가지를 다 찾았어요!':
         !last?'별을 눌러 간식 3개를 찾아보세요!':
         last.food!==undefined?names[last.food]+' 발견! 남은 간식까지의 거리예요.':
@@ -135,9 +139,10 @@ window.FoodHunt = (function () {
       root.querySelector('.plate').replaceChildren(...hits().map(c=>art(c.food)));
       $('copy').hidden=$('share').hidden=!!practice;
       $('feedback').textContent='';
+      $('result-rank').hidden=!!practice;
       if(practice){
-        $('score').textContent='연습판 완주 · '+n+'회';
-        modal('finish','연습 성공!');
+        $('score').textContent=(testing?'테스트 완주 · ':'연습판 완주 · ')+n+'회';
+        modal('finish',testing?'테스트 성공!':'연습 성공!');
         return;
       }
       const turns=data.opened.flatMap((m,i)=>m.food!==undefined?[i+1]:[]);
@@ -154,7 +159,73 @@ window.FoodHunt = (function () {
     $('result').onclick=finish;
     $('rules').onclick=()=>modal('help','간식 찾는 법');
     $('close').onclick=()=>$('popup').close();
-    $('history').onclick=()=>{
+    // The server computes ranks for a single Korean calendar day. Ignore outdated replies.
+    let rankRequest=null, selectedDay=null, previousDay=null, nextDay=null;
+    function cancelRank(){
+      rankRequest?.abort();
+      rankRequest=null;
+    }
+    function renderPlayers(board){
+      const {day,today,people}=board;
+      const field=$('rank-day');
+      selectedDay=day;
+      field.min=board.first;
+      field.max=today;
+      field.value=day;
+      previousDay=board.previous;
+      nextDay=board.next || (day<today?today:null);
+      $('prev-day').disabled=!previousDay;
+      $('next-day').disabled=!nextDay;
+      const completed=people.filter(p=>p.place!=null).length;
+      $('rank-info').textContent=people.length?'참여 '+people.length+'명 · 완주 '+completed+'명':'참여 기록이 없어요.';
+      const list=$('players');
+      const ties=new Set(people.filter((p,i)=>i && p.place===people[i-1].place).map(p=>p.place));
+      list.replaceChildren();
+      for(const p of people){
+        const row=document.createElement('div'),name=document.createElement('strong');
+        const place=document.createElement('span'),score=document.createElement('b');
+        const finished=p.place!=null;
+        const mine=p.nickname===data.nickname;
+        row.className='rank-line'+(mine?' mine':'')+(p.place===1?' top':'');
+        place.textContent=finished?(ties.has(p.place)?'공동 ':'')+p.place+'위':day===today?'진행 중':'미완주';
+        name.textContent=p.nickname+(mine?' (나)':'');
+        score.textContent=(finished?'':p.found+'/3 · ')+p.tries+'회';
+        row.append(place,name,score);
+        list.appendChild(row);
+      }
+    }
+    async function loadRank(day){
+      cancelRank();
+      const controller=new AbortController();
+      rankRequest=controller;
+      selectedDay=day;
+      if(day)$('rank-day').value=day;
+      $('players').replaceChildren();
+      $('rank-info').textContent='순위를 불러오는 중…';
+      $('prev-day').disabled=$('next-day').disabled=true;
+      const timeout=setTimeout(()=>controller.abort(),8000);
+      try{
+        const board=await api.standings(day,controller.signal);
+        if(!disposed && controller===rankRequest)renderPlayers(board);
+      }catch(error){
+        if(!disposed && controller===rankRequest)
+          $('rank-info').textContent=error.message==='account'?'다시 로그인해 주세요.':'순위를 불러오지 못했어요.';
+      }finally{
+        clearTimeout(timeout);
+        if(controller===rankRequest)rankRequest=null;
+      }
+    }
+    $('prev-day').onclick=()=>previousDay && loadRank(previousDay);
+    $('next-day').onclick=()=>nextDay && loadRank(nextDay);
+    $('rank-today').onclick=()=>loadRank(null);
+    $('rank-refresh').onclick=()=>loadRank(selectedDay);
+    $('rank-day').onchange=()=>{
+      const input=$('rank-day');
+      if(input.value && input.validity.valid)loadRank(input.value);
+      else input.value=selectedDay||data.day;
+    };
+    $('popup').addEventListener('close',()=>{if(!$('popup').open)cancelRank()});
+    $('history').onclick=$('result-rank').onclick=()=>{
       if(!data || practice || !$('celebrate').hidden)return;
       const {stats,history}=data;
       $('metrics').replaceChildren();
@@ -163,14 +234,55 @@ window.FoodHunt = (function () {
         b.textContent=n===null?'—':n+unit;
         stat.append(title,b);$('metrics').append(stat);
       }
-      $('past').textContent=history.length?'':'첫 판을 완성하면 기록이 남아요.';
-      for(const score of history){
-        const row=document.createElement('div'),b=document.createElement('b');
-        row.className='item';b.textContent=score.score+'회';
-        row.append(score.day,b);$('past').append(row);
+      $('past').textContent=history.length?'':'완주하면 여기에 기록이 남아요.';
+      if(history.length){
+        const caption=document.createElement('small');
+        caption.textContent='최근 10판 · 날짜를 누르면 그날의 순위가 열려요.';
+        $('past').appendChild(caption);
       }
-      modal('records','내 기록');
+      for(const score of history){
+        const row=document.createElement('button'),b=document.createElement('b');
+        row.className='item';b.textContent=score.score+'회 ›';
+        row.append(score.day,b);$('past').append(row);
+        row.onclick=()=>{loadRank(score.day);$('popup').scrollTop=0};
+      }
+      modal('records','기록·순위');
+      $('popup').scrollTop=0;
+      $('rank-day').value=data.day;
+      loadRank(null);
     };
+
+    // The owner can replay a fresh local board. Never reset or submit a daily run.
+    const trialButtons=[...root.querySelectorAll('.trial-start')];
+    function updateTrial(){
+      const allowed=api.canTest===true && !!data && (!practice || testing) && !blocked;
+      $('trial-panel').hidden=!allowed;
+      $('trial-return').hidden=!testing;
+      $('trial-label').textContent=testing?'테스트 · 기록 제외':'테스트 전용';
+      for(const button of trialButtons){
+        button.hidden=!allowed;
+        button.disabled=busy || !!pending;
+      }
+    }
+    for(const button of trialButtons)button.onclick=()=>{
+      if(api.canTest!==true || !data || blocked || (practice && !testing) || busy || pending || !$('celebrate').hidden)return;
+      if(!testing)official=data;
+      testing=true;
+      clearTimeout(retryTimer);
+      $('popup').close();
+      notice();
+      startPractice();
+      screen.scrollTop=0;
+    };
+    $('trial-return').onclick=()=>{
+      if(!testing || !official)return;
+      testing=false;
+      const saved=official;
+      official=null;
+      adopt(saved);
+      load();
+    };
+    updateTrial();
 
     function mystery(){
       const badge=document.createElement('i');
@@ -256,13 +368,14 @@ window.FoodHunt = (function () {
       retryTimer=setTimeout(resume,Math.min(30000,1200*2**Math.min(failures++,5)));
     }
     async function load(i){
-      if(disposed || busy || blocked)return;
+      if(disposed || busy || blocked || testing)return;
       if(!$('celebrate').hidden){scheduleRetry();return;}
       clearTimeout(retryTimer);
       if(Number.isInteger(i))pending={day:data.day,i};
       const move=pending;
       if(move)cells[move.i].classList.add('waiting');
       busy=true;
+      updateTrial();
       const controller=new AbortController();
       request=controller;
       let timeout;
@@ -295,6 +408,7 @@ window.FoodHunt = (function () {
         clearTimeout(timeout);
         request=null;
         busy=false;
+        if(!disposed)updateTrial();
         if(!disposed && !blocked && data && firstTap!==null){
           const i=firstTap;
           firstTap=null;
@@ -314,7 +428,7 @@ window.FoodHunt = (function () {
       }else load();
     };
     function resume(){
-      if(document.hidden || disposed || blocked)return;
+      if(document.hidden || disposed || blocked || testing)return;
       retryStyle();
       if(!wrap.classList.contains('illustrated') && sprite.complete) sprite.src=api.assetUrl('food-hunt/foods.png');
       if(!available)load();

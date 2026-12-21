@@ -651,18 +651,23 @@
     $("create-modal").classList.add("hidden");
     $("lobby").classList.add("hidden");
     screen.classList.remove("hidden");
+    async function foodRequest(name, params, signal) {
+      if (!sessionAuthHash || !me.nick || screen.classList.contains("hidden")) throw new Error("account");
+      if (!window.SB) throw new Error("connection");
+      var request = window.SB.rpc(name, Object.assign({ p_nick: me.nick, p_hash: sessionAuthHash }, params));
+      var result = await (request.abortSignal ? request.abortSignal(signal) : request);
+      if (result.error || !result.data) throw new Error("connection");
+      if (result.data.error) throw new Error(result.data.error);
+      return result.data;
+    }
     ctrl.enter(screen, {
       assetUrl: localAssetUrl,
-      play: async function (day, cell, signal) {
-        if (!sessionAuthHash || !me.nick || screen.classList.contains("hidden")) throw new Error("account");
-        if (!window.SB) throw new Error("connection");
-        var request = window.SB.rpc("food_hunt_daily", {
-          p_nick: me.nick, p_hash: sessionAuthHash, p_day: day, p_cell: cell
-        });
-        var result = await (request.abortSignal ? request.abortSignal(signal) : request);
-        if (result.error || !result.data) throw new Error("connection");
-        if (result.data.error) throw new Error(result.data.error);
-        return result.data;
+      canTest: isGunaAdmin(),
+      play: function (day, cell, signal) {
+        return foodRequest("food_hunt_daily", { p_day: day, p_cell: cell }, signal);
+      },
+      standings: function (day, signal) {
+        return foodRequest("food_hunt_standings", { p_day: day }, signal);
       },
       leave: function () {
         screen.classList.add("hidden");
@@ -6087,7 +6092,7 @@
     var def = gameDef(selected), solo = !!(def && def.solo);
     $("create-name-group").classList.toggle("hidden", solo);
     $("create-solo-note").classList.toggle("hidden", !solo);
-    $("create-confirm").textContent = solo ? "혼자 시작하기" : "방 만들기";
+    $("create-confirm").textContent = solo ? "시작하기" : "방 만들기";
     box.innerHTML = ids.map(function (id) {
       var label = gameName(id);
       var iconSrc = id === "omok" ? "assets/create-room-icons/omok.webp"

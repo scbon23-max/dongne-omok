@@ -97,3 +97,32 @@ p{word-break:keep-all;color:#e0e0f3;line-height:1.7;margin:12px 0 0}
 @media(max-height:750px){.mystery{width:44px}}
 
 .art span{display:none}.board-wrap:not(.illustrated) .art{background:none;display:grid;place-items:center;font-size:30px}.board-wrap:not(.illustrated) .art span{display:block;font-style:normal}.board-wrap:not(.illustrated) #prize .art{font-size:min(60vw,40svh,360px)}.history:disabled{opacity:.42;cursor:default}
+
+#trial-panel,.finish-links,.day-picker,.rank-head {display:flex;gap:6px;align-items:center;justify-content:space-between}
+#trial-panel {background:#302944;border-radius:13px;margin:8px 0 0;padding:5px 7px 5px 12px}
+#trial-label {margin-right:auto;color:var(--sub);font-size:12px;font-weight:700}
+#trial-panel button,.finish-links button,.day-picker button,#rank-refresh {min-height:36px;background:#414168;padding:0 10px;border-radius:9px;font-size:13px;color:#eeeaff}
+#trial-panel .trial-start,.finish-links .trial-start {background:#ffda85;color:#2d2033}
+.finish-links {margin:10px 0 0}
+.finish-links button {flex:1}
+#popup:has(#records:not([hidden])) {width:min(95%,415px);padding:11px 15px 18px;overflow:auto}
+#records button:disabled,#trial-panel button:disabled {opacity:.38;cursor:default}
+#records .day-picker {margin:9px 0;padding:5px;background:#14152c;border-radius:14px}
+#records .day-picker button {font-size:22px;min-width:32px;padding:0 8px}
+#records #rank-today {font-size:13px;color:var(--gold)}
+#rank-day {font:700 14px system-ui;text-align:center;min-width:0;flex:1;color:#fff;background:none;border:0;min-height:36px;padding:0}
+#rank-day::-webkit-date-and-time-value {text-align:center}
+.rank-head {min-height:46px}
+#rank-info {color:var(--mint);font-size:13px}
+#rank-refresh {background:transparent;color:#d3ccff;font-size:12px;padding:0 3px}
+#players {display:grid;gap:5px}
+.rank-line {display:grid;grid-template-columns:59px minmax(0,1fr) auto;align-items:center;padding:11px 9px;background:#181932;border-radius:10px;font-variant-numeric:tabular-nums;gap:4px}
+.rank-line strong {overflow-wrap:anywhere}
+.rank-line span {color:#cac9ed;font-size:12px;font-weight:700}
+.rank-line.top span,.rank-line.top b {color:var(--gold)}
+.rank-line.mine {box-shadow:inset 0 0 0 1px #84e6cc;background:#1a3840}
+.rank-line b {font-size:13px}
+#records h3 {margin:19px 0 0;font-size:15px}
+#records #past .item {width:100%;color:#eeecff}
+#records small {word-break:keep-all}
+@media(max-width:365px){#trial-panel button{font-size:12px;padding:0 7px}#rank-day{font-size:12px}.rank-line{grid-template-columns:50px minmax(0,1fr) auto;font-size:13px}}
