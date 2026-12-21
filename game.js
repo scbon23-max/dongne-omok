@@ -635,11 +635,41 @@
     box.classList.toggle("hidden", !show);
     if (link) link.href = chromeDownloadUrl();
   }
+  function openDailyFood() {
+    var modal = $("daily-food");
+    if (!modal || modal.open || $("lobby").classList.contains("hidden")) return;
+    if (!window.SB || !sessionAuthHash || !me.nick) {
+      toast("게임방 계정에 로그인한 뒤 이용해 주세요.");
+      return;
+    }
+    var frame = document.createElement("iframe");
+    frame.title = "오늘의 간식 찾기";
+    frame.src = "food-hunt/";
+    modal.replaceChildren(frame);
+    modal.showModal();
+    modal.onclose = function () { modal.replaceChildren(); };
+    modal.playFood = async function (day, cell) {
+      if (!modal.open || !sessionAuthHash || !me.nick || $("lobby").classList.contains("hidden"))
+        throw new Error("account");
+      var result = await window.SB.rpc("food_hunt_daily", {
+        p_nick: me.nick, p_hash: sessionAuthHash, p_day: day, p_cell: cell
+      });
+      if (result.error || !result.data) throw new Error("connection");
+      if (result.data.error) throw new Error(result.data.error);
+      return result.data;
+    };
+  }
+  var foodRequested = new URLSearchParams(location.search).get("play") === "food-hunt";
+  if ($("open-daily-food")) $("open-daily-food").onclick = openDailyFood;
   function showLobby() {
     if (window.Db && Db.retryGameResults) Db.retryGameResults(me.nick, onGameResultStatus);
     $("entry").classList.add("hidden");
     hideGameScreens();
     $("lobby").classList.remove("hidden");
+    if (foodRequested) {
+      foodRequested = false;
+      openDailyFood();
+    }
     document.body.classList.toggle("is-admin", me.isAdmin);
     updateLobbyChromeWarning();
     prepareCatchPersonalState();
