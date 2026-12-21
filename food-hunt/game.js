@@ -2,44 +2,78 @@ window.FoodHunt = (function () {
   "use strict";
   function template() { return document.getElementById("food-template").content; }
   function rules() {
-    return { title: "간식 찾기 규칙", html: Array.from(template().querySelectorAll("#help p"), p => p.outerHTML).join("") };
+    return { title: "간식 찾기 규칙", html: template().querySelector(".food-guide").outerHTML };
   }
-  function enter(screen, api) {
-    const root = screen.shadowRoot || screen.attachShadow({ mode: "open" });
+  function prepare(screen, assetUrl) {
+    if (screen.shadowRoot) return screen.shadowRoot;
+    const root = screen.attachShadow({ mode: "open" });
     const css = document.createElement("link");
     css.rel = "stylesheet";
-    css.href = api.assetUrl("food-hunt/style.css");
+    css.href = assetUrl("food-hunt/style.css");
+    css.onerror = () => { css.dataset.failed = "1"; };
+    root.appendChild(css);
+    return root;
+  }
+  function enter(screen, api) {
+    const root = prepare(screen, api.assetUrl);
+    const css = root.querySelector("link");
+    function retryStyle() {
+      if (css.dataset.failed) {
+        delete css.dataset.failed;
+        css.href = api.assetUrl("food-hunt/style.css") + "&retry=" + Date.now();
+      }
+    }
+    retryStyle();
     const wrap = document.createElement("div");
     wrap.className = "board-wrap";
+    wrap.style.setProperty("--food-image", "url(" + api.assetUrl("food-hunt/foods.png") + ")");
     wrap.appendChild(template().cloneNode(true));
-    root.replaceChildren(css, wrap);
+    root.appendChild(wrap);
+    const sprite = new Image();
+    sprite.onload = () => wrap.classList.add("illustrated");
+    sprite.src = api.assetUrl("food-hunt/foods.png");
     screen.scrollTop = 0;
     const $ = id => root.getElementById(id);
-    let timer, disposed = false;
+    let timer, retryTimer, prizeTimer, request, disposed = false;
     function leave() {
       if (disposed) return;
       disposed = true;
       clearTimeout(timer);
+      clearTimeout(retryTimer);
+      clearTimeout(prizeTimer);
+      request?.abort();
+      window.removeEventListener("online", resume);
       document.removeEventListener("visibilitychange", resume);
       screen.removeEventListener("keydown", onKey);
-      root.replaceChildren();
+      sprite.onload = null;
+      wrap.remove();
       api.leave();
     }
     function onKey(event) {
-      if (event.key === "Escape" && !$("popup").open) leave();
+      if (event.key !== "Escape" || $("popup").open) return;
+      if (!$("celebrate").hidden) dismissPrize();
+      else leave();
     }
     screen.addEventListener("keydown", onKey);
     $("back").onclick = leave;
     $("back").focus({ preventScroll: true });
     const names=['김밥','치킨','딸기 케이크'];
     const slots=[...root.querySelectorAll('.menu div')];
-    let data, busy=false, failed=false;
+    let data, pending=null, busy=false, blocked=false, failures=0;
+    let practice=null, available=null, firstTap=null;
     const cells=Array.from({length:77},(_,i)=>{
       const cell=document.createElement('button');
       cell.className='tile closed';
       cell.setAttribute('aria-label',label(i));
       cell.onclick=()=>{
-        if(!data||busy||failed||data.done||data.opened.some(c=>c.i===i))return;
+        if(blocked || !$('celebrate').hidden || data?.done || data?.opened.some(c=>c.i===i))return;
+        if(!data){
+          if(firstTap===null){firstTap=i;cell.classList.add('waiting')}
+          $('message').textContent='첫 칸을 선택했어요. 연결 중…';
+          return;
+        }
+        if(practice)return practiceTurn(i);
+        if(pending || busy)return;
         load(i);
       };
       $('grid').appendChild(cell);
@@ -49,19 +83,31 @@ window.FoodHunt = (function () {
     function art(food){
       const icon=document.createElement('i');
       icon.className='art f'+food;
+      icon.setAttribute('aria-hidden','true');
+      const fallback=document.createElement('span');
+      fallback.textContent=['🍙','🍗','🍰'][food];
+      icon.appendChild(fallback);
       return icon;
     }
     function hits(){return data.opened.filter(c=>c.food!==undefined)}
+    function drawSlots(found){
+      slots.forEach((slot,n)=>{
+        const hit=found[n];
+        slot.classList.toggle('got',!!hit);
+        slot.replaceChildren(hit?art(hit.food):mystery(),hit?names[hit.food]:'미발견');
+      });
+    }
     function draw(){
       const {opened,day,done}=data;
       const last=opened.at(-1);
       const map=new Map(opened.map(c=>[c.i,c]));
       const found=hits();
-      $('date').dateTime=day;
-      $('date').textContent=Number(day.slice(5,7))+'월 '+Number(day.slice(-2))+'일';
+      $('history').disabled=!!practice;
+      $('date').dateTime=day||'';
+      $('date').textContent=practice?'연습판':Number(day.slice(5,7))+'월 '+Number(day.slice(-2))+'일';
       $('found').textContent=found.length+' / 3';
       $('tries').textContent=opened.length+'회';
-      slots.forEach((s,i)=>s.classList.toggle('got',found.some(c=>c.food===i)));
+      drawSlots(found);
       cells.forEach((btn,i)=>{
         const c=map.get(i);
         btn.setAttribute('aria-disabled',String(done||!!c));
@@ -73,9 +119,9 @@ window.FoodHunt = (function () {
       });
       $('result').hidden=!done;
       $('message').textContent=done?opened.length+'번 만에 간식 세 가지를 다 찾았어요!':
-        !last?'숫자는 남은 간식까지의 최단 거리예요. 상하좌우로 세세요.':
-        last.food!==undefined?names[last.food]+' 발견! 남은 간식 기준으로 숫자가 바뀌었어요.':
-        label(last.i)+'에서 가장 가까운 간식까지 '+last.d+'칸 · 대각선은 2칸';
+        !last?'별을 눌러 간식 3개를 찾아보세요!':
+        last.food!==undefined?names[last.food]+' 발견! 남은 간식까지의 거리예요.':
+        label(last.i)+'에서 가장 가까운 간식까지 '+last.d+'칸';
     }
     function modal(id,title){
       ['records','help','finish'].forEach(k=>$(k).hidden=k!==id);
@@ -87,6 +133,13 @@ window.FoodHunt = (function () {
       const n=data.opened.length;
       $('score').textContent=n+'번 만에 완성한 오늘의 간식';
       root.querySelector('.plate').replaceChildren(...hits().map(c=>art(c.food)));
+      $('copy').hidden=$('share').hidden=!!practice;
+      $('feedback').textContent='';
+      if(practice){
+        $('score').textContent='연습판 완주 · '+n+'회';
+        modal('finish','연습 성공!');
+        return;
+      }
       const turns=data.opened.flatMap((m,i)=>m.food!==undefined?[i+1]:[]);
       $('share').value=['동네운동회 · 오늘의 간식 찾기',data.day+'  /  7×11',data.nickname+'님이 '+n+'번 만에 간식 3개 완성!','발견 순서  '+turns.join('회 → ')+'회'].join(String.fromCharCode(10));
       $('feedback').textContent='';
@@ -102,7 +155,7 @@ window.FoodHunt = (function () {
     $('rules').onclick=()=>modal('help','간식 찾는 법');
     $('close').onclick=()=>$('popup').close();
     $('history').onclick=()=>{
-      if(!data)return;
+      if(!data || practice || !$('celebrate').hidden)return;
       const {stats,history}=data;
       $('metrics').replaceChildren();
       for(const [title,n,unit] of [['완주',stats.count,'판'],['최고',stats.best,'회'],['평균',stats.avg,'회']]){
@@ -118,39 +171,164 @@ window.FoodHunt = (function () {
       }
       modal('records','내 기록');
     };
+
+    function mystery(){
+      const badge=document.createElement('i');
+      badge.className='mystery';
+      badge.textContent='?';
+      badge.setAttribute('aria-hidden','true');
+      return badge;
+    }
+    function showPrize(food){
+      const layer=$('celebrate');
+      const total=hits().length;
+      const duration=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?900:data.done?1900:1450;
+      $('prize').replaceChildren(art(food));
+      $('cheer').textContent=names[food]+' 발견!';
+      $('progress').textContent=data.done?'3 / 3  ·  모두 찾았어요!':total+' / 3  ·  '+(3-total)+'개 남았어요';
+      layer.setAttribute('aria-label', $('cheer').textContent+' '+$('progress').textContent+' · 닫기');
+      layer.style.setProperty('--duration',duration+'ms');
+      const colors=['#ffdd79','#ff9a94','#7ef3d0','#ac95ff','#fffbee'];
+      const pieces=Array.from({length:32},(_,n)=>{
+        const bit=document.createElement('i');
+        const angle=n*Math.PI/16, radius=35+(n*13%24);
+        bit.style.setProperty('--c',colors[n%5]);
+        bit.style.setProperty('--x',Math.cos(angle)*radius+'vmin');
+        bit.style.setProperty('--y',Math.sin(angle)*radius*1.25+'vmin');
+        bit.style.setProperty('--r',n*57+'deg');
+        return bit;
+      });
+      $('burst').replaceChildren(...pieces);
+      layer.hidden=false;
+      layer.focus({preventScroll:true});
+      prizeTimer=setTimeout(dismissPrize,duration);
+    }
+    function dismissPrize(){
+      if($('celebrate').hidden)return;
+      clearTimeout(prizeTimer);
+      $('celebrate').hidden=true;
+      $('burst').replaceChildren();
+      if(data.done)finish();
+      else cells[data.opened.at(-1).i].focus({preventScroll:true});
+    }
+    $('celebrate').onclick=dismissPrize;
+
+    // A practice board has no account, score submission or shared daily targets.
+    function startPractice(){
+      const deck=Array.from({length:77},(_,i)=>i);
+      practice=Array.from({length:3},()=>deck.splice(Math.floor(Math.random()*deck.length),1)[0]);
+      data={opened:[],done:false};
+      draw();
+    }
+    function practiceTurn(i){
+      const moves=data.opened.map(c=>c.i).concat(i);
+      const left=practice.filter(n=>!moves.includes(n));
+      const dist=(a,b)=>Math.abs(a%7-b%7)+Math.abs(Math.floor(a/7)-Math.floor(b/7));
+      data.done=!left.length;
+      data.opened=moves.map(n=>practice.includes(n)?{i:n,food:practice.indexOf(n)}:
+        {i:n,d:Math.min(...(left.length?left:[i]).map(t=>dist(n,t)))});
+      draw();
+      if(practice.includes(i))showPrize(practice.indexOf(i));
+    }
+    function notice(text,action){
+      $('network').hidden=!text;
+      $('notice').textContent=text||'';
+      $('retry').hidden=!action;
+      $('retry').textContent=action||'';
+    }
+    function adopt(next,move){
+      const changed=data && !practice && next.day!==data.day;
+      const fresh=move && move.day===next.day && next.opened.find(c=>c.i===move.i);
+      if(changed || practice)$('popup').close();
+      practice=null;
+      available=null;
+      data=next;
+      notice();
+      draw();
+      if(changed)$('message').textContent='새 판이에요. 첫 칸을 골라 주세요.';
+      if(fresh?.food!==undefined){
+        if($('popup').open)$('popup').close();
+        showPrize(fresh.food);
+      }
+    }
+    function scheduleRetry(){
+      clearTimeout(retryTimer);
+      retryTimer=setTimeout(resume,Math.min(30000,1200*2**Math.min(failures++,5)));
+    }
     async function load(i){
-      if(busy)return;
+      if(disposed || busy || blocked)return;
+      if(!$('celebrate').hidden){scheduleRetry();return;}
+      clearTimeout(retryTimer);
+      if(Number.isInteger(i))pending={day:data.day,i};
+      const move=pending;
+      if(move)cells[move.i].classList.add('waiting');
       busy=true;
-      const play=Number.isInteger(i);
+      const controller=new AbortController();
+      request=controller;
+      let timeout;
       try{
-        const previous=data;
-        const next=await api.play(play?data.day:null,play?i:null);
-        if (disposed) return;
-        data=next;
-        failed=false;
-        $('retry').hidden=true;
-        if(previous&&data.day!==previous.day)$('popup').close();
-        draw();
-        if(play&&previous.day!==data.day)$('message').textContent='새로운 날이 시작됐어요. 첫 칸을 다시 선택해 주세요.';
-        if(play&&data.done&&!previous.done)finish();
+        if(!data && navigator.onLine===false)throw new Error('offline');
+        const limit=new Promise((_,reject)=>{
+          timeout=setTimeout(()=>{controller.abort();reject(new Error('timeout'))},failures?12000:4500);
+        });
+        const next=await Promise.race([api.play(move?.day??null,move?.i??null,controller.signal),limit]);
+        if(disposed)return;
+        if(!next?.day || !Array.isArray(next.opened))throw new Error('connection');
+        failures=0;
+        pending=null;
+        if(practice && data.opened.length){
+          available=next;
+          notice('연습판 · 기록 제외','오늘의 판으로');
+        }else adopt(next,move);
       }catch(error){
-        if (disposed) return;
-        failed=true;
-        $('message').textContent=error.message==='account'?'로비에서 다시 로그인해 주세요.':'기록을 확인하지 못했어요. 연결을 다시 확인해 주세요.';
-        $('retry').hidden=false;
-      }finally{busy=false}
+        if(disposed)return;
+        if(error?.message==='account'){
+          pending=null;
+          blocked=true;
+          notice('게임방에서 다시 로그인해 주세요.','로비로');
+          return;
+        }
+        if(!data)startPractice();
+        notice(practice?'연습판 · 기록 제외':move?'선택한 칸 저장 중…':'다시 연결 중…','다시 연결');
+        scheduleRetry();
+      }finally{
+        clearTimeout(timeout);
+        request=null;
+        busy=false;
+        if(!disposed && !blocked && data && firstTap!==null){
+          const i=firstTap;
+          firstTap=null;
+          if(!data.done && !data.opened.some(c=>c.i===i)){
+            if(practice)practiceTurn(i);
+            else load(i);
+          }
+        }
+      }
     }
-    $('retry').onclick=()=>load();
-    const resume=()=>{if(!document.hidden)load()};
+    $('retry').onclick=()=>{
+      if(blocked)return leave();
+      if(available){
+        if(!$('celebrate').hidden)dismissPrize();
+        adopt(available);
+        load();
+      }else load();
+    };
+    function resume(){
+      if(document.hidden || disposed || blocked)return;
+      retryStyle();
+      if(!wrap.classList.contains('illustrated') && sprite.complete) sprite.src=api.assetUrl('food-hunt/foods.png');
+      if(!available)load();
+    }
     document.addEventListener('visibilitychange',resume);
+    window.addEventListener('online',resume);
     function resetAtMidnight(){
-      const now=new Date();
-      const midnight=new Date(now.getTime()+9*3600000);
+      const midnight=new Date(Date.now()+9*3600000);
       midnight.setUTCHours(24,0,0,500);
-      timer=setTimeout(()=>{load();resetAtMidnight()},midnight.getTime()-9*3600000-now.getTime());
+      timer=setTimeout(()=>{available=null;resume();resetAtMidnight()},midnight.getTime()-9*3600000-Date.now());
     }
+    drawSlots([]);
     load();
     resetAtMidnight();
   }
-  return { enter, rules };
+  return { prepare, enter, rules };
 })();

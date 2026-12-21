@@ -34,7 +34,7 @@
 })();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
-<meta name="app-build" content="20261221-menu-v2">
+<meta name="app-build" content="20261221-snack-v3">
 <title>동네 운동회 게임방</title>
 <meta property="og:type" content="website">
 <meta property="og:title" content="동네 운동회 게임방">
@@ -113,26 +113,25 @@
  <h1>오늘의 <em>간식 찾기</em></h1></div>
  <button class="history" id="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-8m8 8V4m8 16V9"/></svg>내 기록</button>
 </header>
-<div class="menu" aria-label="오늘 찾을 간식">
- <div><i class="art f0"></i>김밥</div>
- <div><i class="art f1"></i>치킨</div>
- <div><i class="art f2"></i>딸기 케이크</div>
+<div class="menu" aria-label="찾은 순서">
+ <div></div><div></div><div></div>
 </div>
+<div id="network" role="status" hidden><span id="notice"></span><button id="retry" type="button">다시 연결</button></div>
 <div class="bar"><span>찾은 간식 <b id="found">0 / 3</b></span><span>시도 <b id="tries">0회</b></span><button id="rules">놀이 방법 <span>?</span></button></div>
 <div class="grid" id="grid" role="group" aria-label="가로 7칸 세로 11칸"></div>
 <div id="message" role="status">오늘의 판을 준비하고 있어요.</div>
 <button class="main" id="result" hidden>오늘의 결과 보기</button>
-<button id="retry" hidden>다시 연결</button>
+<button id="celebrate" type="button" hidden aria-label="발견 효과 닫기"><span class="rays"></span><span id="burst"></span><span id="prize"></span><strong id="cheer"></strong><span id="progress"></span></button>
 <footer>하루 한 판 · 시간제한 없음 · 한국 시간 자정에 새 판</footer>
 </main>
 <dialog id="popup" aria-labelledby="title">
  <div class="row"><h2 id="title"></h2><button id="close" aria-label="닫기">×</button></div>
  <section id="help" hidden>
- <p>별이 있는 칸을 눌러 오늘의 간식 세 가지를 찾으세요. 적은 횟수로 찾을수록 좋은 기록이에요.</p>
- <div class="demo" aria-label="오른쪽으로 두 칸 가면 김밥이 있는 예시"><span>2</span><span>1</span><i class="art f0"></i></div>
- <p>숫자는 가장 가까운 간식까지의 거리예요. 상하좌우로 한 칸씩 세고 대각선은 두 칸으로 계산해요.</p>
- <p>간식을 찾으면 남은 간식에 맞춰 숫자가 바뀌어요. 이미 연 칸을 다시 눌러도 횟수가 늘지 않아요.</p>
- <p>한국 시간 자정까지 같은 게임방 계정으로 이어서 할 수 있어요. 매일 모두 같은 배치로 시작해요.</p>
+ <div class="food-guide">
+  <p>숫자는 가장 가까운 간식까지의 거리!</p>
+  <div class="steps" aria-label="오른쪽으로 두 칸 가면 발견"><b>2</b>→<b>1</b>→<b>🎁</b></div>
+  <p>상하좌우로 세고, 적은 시도로 3개 찾기!</p>
+ </div>
  </section>
  <section id="records" hidden>
  <div id="metrics"></div><div id="past"></div>

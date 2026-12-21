@@ -643,7 +643,7 @@
   function startSoloGame(id) {
     var def = gameDef(id), ctrl = gameController(id);
     if (!def || !def.solo || !canSeeGame(id) || !ctrl || !$("lobby") || $("lobby").classList.contains("hidden")) return;
-    if (!window.SB || !sessionAuthHash || !me.nick) {
+    if (!sessionAuthHash || !me.nick) {
       toast("게임방 계정에 로그인한 뒤 이용해 주세요.");
       return;
     }
@@ -653,11 +653,13 @@
     screen.classList.remove("hidden");
     ctrl.enter(screen, {
       assetUrl: localAssetUrl,
-      play: async function (day, cell) {
+      play: async function (day, cell, signal) {
         if (!sessionAuthHash || !me.nick || screen.classList.contains("hidden")) throw new Error("account");
-        var result = await window.SB.rpc("food_hunt_daily", {
+        if (!window.SB) throw new Error("connection");
+        var request = window.SB.rpc("food_hunt_daily", {
           p_nick: me.nick, p_hash: sessionAuthHash, p_day: day, p_cell: cell
         });
+        var result = await (request.abortSignal ? request.abortSignal(signal) : request);
         if (result.error || !result.data) throw new Error("connection");
         if (result.data.error) throw new Error(result.data.error);
         return result.data;
@@ -6092,11 +6094,11 @@
         : id === "alk" ? "assets/create-room-icons/alk.webp"
         : id === "catchmind" ? "assets/create-room-icons/catchmind.webp"
         : id === "holdem" ? "assets/create-room-icons/holdem.webp"
-        : id === "food" ? "food-hunt/foods.png"
         : id === "relay" ? "assets/game-icon-relay.svg"
         : "assets/create-room-icons/territory.webp";
       var iconClass = "create-game-icon" + (id === "holdem" ? " holdem" : "");
       var icon = '<img class="' + iconClass + '" src="' + localAssetUrl(iconSrc) + '" alt="" width="78" height="78" decoding="async">';
+      if (id === "food") icon = '<span class="create-game-icon mystery-icon" aria-hidden="true">?</span>';
       return '<button class="create-game-option' + (id === selected ? ' active' : '') + '" data-game="' + esc(id) + '" type="button" aria-pressed="' + (id === selected ? 'true' : 'false') + '">'
         + icon + '<span class="create-game-name">' + esc(label) + '</span></button>';
     }).join("");
@@ -7725,6 +7727,7 @@
       showCreateRoomStep("game");
       openModal("create-modal");
     });
+    if (window.FoodHunt && $("foodgame")) FoodHunt.prepare($("foodgame"), localAssetUrl);
     var createGame = renderCreateGameOptions("omok");
     var createAlkMode = renderCreateAlkMode("alk");
     restoreHoldemCreateSelection();
