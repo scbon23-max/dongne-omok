@@ -340,7 +340,13 @@ test("Menu visibility, account sessions, ranked results and one-click sharing", 
     await page.close();
   }
 });
-async function phone(t, withPowers = false, iphone = false) {
+const allBadges = [
+  [15, 1],
+  [19, 2],
+  [37, 3],
+  [40, 4],
+];
+async function phone(t, powers = [], iphone = false) {
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   t.after(() => browser.close());
   const page = await browser.newPage({
@@ -371,7 +377,7 @@ async function phone(t, withPowers = false, iphone = false) {
   for (const file of ["animal-pang/core.js", "animal-pang/game.js"])
     await page.addScriptTag({ path: path.join(base, file) });
   await page.evaluate(
-    ({ seed, withPowers }) => {
+    ({ seed, powers }) => {
       window.pulses = [];
       Object.defineProperty(navigator, "vibrate", {
         configurable: true,
@@ -383,8 +389,7 @@ async function phone(t, withPowers = false, iphone = false) {
       const create = AnimalPangCore.create;
       AnimalPangCore.create = (day) => {
         const engine = create(day);
-        if (withPowers && day === seed)
-          [15, 19, 37, 40].forEach((index, i) => (engine.game.b[index] += engine.K * (i + 1)));
+        if (day === seed) for (const [index, power] of powers) engine.game.b[index] += engine.K * power;
         return engine;
       };
       const data = {
@@ -406,7 +411,7 @@ async function phone(t, withPowers = false, iphone = false) {
         });
       window.startRound();
     },
-    { seed, withPowers },
+    { seed, powers },
   );
   const game = page.locator("main"),
     tiles = game.locator(".tile");
@@ -414,7 +419,7 @@ async function phone(t, withPowers = false, iphone = false) {
   return { page, game, tiles, errors };
 }
 test("Idle gestures pick 5–10 different tiles every 5–10 seconds without changing the round", async (t) => {
-  const { page, game, tiles, errors } = await phone(t, true);
+  const { page, game, tiles, errors } = await phone(t, allBadges);
   await game.locator(".return").tap();
   const time = new Date("2026-12-21T03:00:00Z");
   await page.clock.install({ time });
@@ -759,8 +764,48 @@ test("Leaving the page suppresses upcoming vibrations, and a blocked API never s
   await game.locator(".score-replay:enabled").waitFor({ timeout: 15000 });
   assert.deepEqual(errors, []);
 });
+test("Full-board pops stagger within the original beat, cap particles and precede the score", async (t) => {
+  const { page, game, tiles, errors } = await phone(t, [
+    [30, 4],
+    [31, 4],
+  ]);
+  await game.evaluate((host) => {
+    const root = host.shadowRoot;
+    const fx = root.querySelector(".fx");
+    const observer = new MutationObserver(() => {
+      if (!fx.querySelector(".pop-core")) return;
+      const animations = [...root.querySelectorAll(".reacting .ball")].map((ball) =>
+        ball.getAnimations()[0].effect.getTiming(),
+      );
+      window.firstPop = {
+        hits: animations.length,
+        maxTime: Math.max(...animations.map((a) => a.delay + a.duration)),
+        stages: new Set(animations.map((a) => a.delay)).size,
+        cores: fx.querySelectorAll(".pop-core").length,
+        pieces: fx.querySelectorAll(".shard,.glint").length,
+        hidden: root.querySelector(".payoff").hidden,
+      };
+      observer.disconnect();
+    });
+    observer.observe(fx, { childList: true });
+  });
+  await tiles.nth(30).tap();
+  await tiles.nth(31).tap();
+  await page.waitForFunction(() => window.firstPop);
+  const pop = await page.evaluate(() => window.firstPop);
+  assert.equal(pop.hits, 63);
+  assert.ok(pop.stages >= 3);
+  assert.ok(pop.maxTime <= 296.01);
+  assert.ok(pop.cores <= 24 && pop.pieces > 0 && pop.pieces <= 36);
+  assert.ok(pop.hidden);
+  await game.locator(".payoff:visible").waitFor();
+  await game.locator(".score-replay:enabled").waitFor({ timeout: 15000 });
+  await game.locator(".hit-fx").first().waitFor({ state: "detached" });
+  assert.equal(await game.locator(".reacting").count(), 0);
+  assert.deepEqual(errors, []);
+});
 test("Power badges, range previews, reaction sprites and guide fit a small phone", async (t) => {
-  const { page, game, tiles, errors } = await phone(t, true);
+  const { page, game, tiles, errors } = await phone(t, allBadges);
   assert.equal(await game.locator("h2").innerText(), "동물팡");
   assert.match(await game.locator("h2").evaluate((el) => getComputedStyle(el).fontFamily), /DongnePoster/);
   assert.equal(await game.locator(".board svg.badge").count(), 4);
@@ -819,7 +864,7 @@ test("Power badges, range previews, reaction sprites and guide fit a small phone
 });
 // Observe the real Web Audio output from Animal Pang in headless Chrome. Do not touch device volume.
 async function soundPhone(t, iphone = false) {
-  const phoneGame = await phone(t, false, iphone);
+  const phoneGame = await phone(t, [], iphone);
   const { page, game } = phoneGame;
   await page.evaluate((iphone) => {
     if (iphone)
@@ -1534,6 +1579,12 @@ test("Square match explains the two extra hits and targets remaining gold before
   await game.locator(".score-replay:enabled").waitFor();
   assert.equal(await game.locator(".msg").textContent(), "별 2개가 한 칸씩 팡!");
   assert.equal(await game.locator(".pay-name").textContent(), "네모팡 +2칸");
+  const ticket = await game.locator(".payoff").boundingBox();
+  for (const index of [10, 11, 17, 18, 43, 46]) {
+    const cell = await tiles.nth(index).boundingBox();
+    assert.ok(ticket.y + ticket.height <= cell.y || cell.y + cell.height <= ticket.y);
+  }
+  assert.equal(await game.locator(".hit-fx").count(), 0);
   assert.deepEqual(errors, []);
 });
 test("Illustrated lessons fill the phone, preserve the round and support large touch controls", async (t) => {

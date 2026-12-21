@@ -703,10 +703,26 @@
   pointer-events: none;
   translate: -50% -50%;
 }
+#pang-day .pop-core {
+  width: 13.6%;
+  aspect-ratio: 1;
+  background: currentColor;
+  clip-path: polygon(
+    46% 0, 59% 24%, 84% 9%, 77% 37%, 100% 46%, 78% 58%, 93% 85%, 62% 76%,
+    51% 100%, 39% 78%, 12% 91%, 23% 62%, 0 52%, 24% 38%, 8% 12%, 37% 24%
+  );
+}
+#pang-day .pop-core::after {
+  content: "";
+  position: absolute;
+  inset: 14%;
+  background: #fff9dc;
+  clip-path: inherit;
+}
 #pang-day .ripple {
   width: 14%;
   aspect-ratio: 1;
-  border: 2.5px solid currentColor;
+  border: 2px solid currentColor;
   border-radius: 50%;
   box-shadow:
     0 0 7px currentColor,
@@ -719,9 +735,9 @@
   clip-path: polygon(50% 0, 63% 35%, 100% 50%, 63% 63%, 50% 100%, 37% 63%, 0 50%, 37% 35%);
 }
 #pang-day .shard {
-  width: 2%;
-  aspect-ratio: 0.57;
-  border-radius: 30%;
+  width: 1.45%;
+  aspect-ratio: 0.36;
+  border-radius: 999px;
   background: currentColor;
 }
 #pang-day .beam {

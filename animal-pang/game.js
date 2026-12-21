@@ -1914,7 +1914,10 @@ window.AnimalPang = (() => {
       result();
     }
     // Positions are board coordinates, so the effects stay aligned after a viewport resize.
-    const popWindow = 296;
+    const popWindow = 296,
+      spread = 48,
+      impact = 174;
+    const popColors = ["#ff9d53", "#ff8ebf", "#b2ef41", "#75d4ff", "#ffda52", "#fff7e4"];
     function effectAt(index, cls, frames, duration, wait = 0, tint = "white") {
       const p = document.createElement("i");
       p.className = "hit-fx " + cls;
@@ -1958,78 +1961,109 @@ window.AnimalPang = (() => {
         );
       }
     }
-    function burst(step) {
+    function scatter(i, count, size, at, tint) {
+      for (let j = 0; j < count; j++) {
+        const angle = (360 * j) / count + i * 137;
+        const reach = size * (0.76 + ((i + j) % 4) * 0.13);
+        const glint = j % 2 === 0;
+        const ray = (distance, scale) =>
+          "rotate(" +
+          angle +
+          "deg) translateY(-" +
+          (reach * distance).toFixed(1) +
+          "px) scale(" +
+          scale +
+          ")";
+        effectAt(
+          i,
+          glint ? "glint" : "shard",
+          [
+            { transform: ray(0.16, ".25"), opacity: 0 },
+            { transform: ray(0.6, glint ? "1.08" : "1,1.3"), opacity: 1, offset: 0.3 },
+            { transform: ray(0.86, ".76"), opacity: 0.87, offset: 0.58 },
+            { transform: ray(1, ".18"), opacity: 0 },
+          ],
+          235 + (j % 3) * 24,
+          at,
+          glint ? "#fffbea" : tint,
+        );
+      }
+    }
+    function burst(step, origin) {
       // Switch atlas before the flash. Keep the expression visible even at low frame rates.
       for (const i of step.hit) tiles[i].classList.add("reacting");
       if (reduced()) return;
       const size = board.clientWidth / W;
-      const large = step.n >= 3 || step.hit.length >= 7;
-      const count = step.hit.length > 16 ? 2 : 4;
+      const hits = step.hit.length;
+      const focus = step.n === 1 && step.hit.includes(origin) ? origin : step.hit[0];
+      const distances = step.hit.map((i) => Math.hypot(x(i) - x(focus), y(i) - y(focus)));
+      const msPerCell = spread / Math.max(2.5, ...distances);
+      // Bound the number of flying pieces even when two rainbows clear all 63 cells.
+      const stride = Math.ceil(hits / 24);
+      const count = Math.min(5, Math.floor(36 / Math.ceil(hits / stride)));
       let detonations = 0;
-      for (const i of step.hit) {
+      for (const [index, i] of step.hit.entries()) {
         const v = Number(tiles[i].dataset.ball),
           k = skill(v);
-        const tint =
-          step.hot || step.coins.includes(i)
-            ? "#ffda52"
-            : ["#ff9d53", "#ff8ebf", "#b2ef41", "#75d4ff", "#ffda52", "#fff7e4"][type(v)];
+        const prize = step.coins.includes(i) || step.shots.includes(i);
+        const tint = step.hot || prize ? "#ffda52" : popColors[type(v)];
+        // Let the hit travel a few frames outwards without delaying the next drop.
+        const lag = distances[index] * msPerCell;
+        const at = impact + lag;
         if (k) {
           powerFx(i, k);
           detonations++;
         }
-        const turn = (i % 2 ? 1 : -1) * 7;
+        const turn = (i % 2 ? 1 : -1) * 8;
         animate(
           balls[i],
           [
             { transform: "scale(1)" },
-            { transform: "scale(1.12,.91)", offset: 0.17 },
-            { transform: "scale(1.2) rotate(" + turn + "deg)", offset: 0.44 },
-            { transform: "scale(1.18) rotate(" + turn + "deg)", filter: "brightness(1)", offset: 0.69 },
-            { transform: "scale(1.26)", filter: "brightness(1.4)", opacity: 1, offset: 0.79 },
-            { transform: "scale(.1)", opacity: 0 },
+            { transform: "translateY(5%) scale(1.15,.84)", offset: 0.18 },
+            { transform: "translateY(-8%) scale(1.12,1.24) rotate(" + turn + "deg)", offset: 0.43 },
+            { transform: "scale(1.25) rotate(" + turn + "deg)", offset: 0.64, opacity: 1 },
+            { transform: "scale(.72)", offset: 0.78, opacity: 0.95 },
+            { transform: "scale(.08)", opacity: 0 },
           ],
-          popWindow,
-          { fill: "forwards" },
+          popWindow - spread,
+          { delay: lag, easing: "linear", fill: "forwards" },
         );
-        effectAt(
-          i,
-          "ripple",
-          [
-            { transform: "scale(.45)", opacity: 0 },
-            { transform: "scale(1)", opacity: 1, offset: 0.29 },
-            { transform: "scale(1.62)", opacity: 0 },
-          ],
-          246,
-          169,
-          tint,
-        );
-        for (let j = 0; j < count; j++) {
-          const a = (Math.PI * 2 * j) / count + i * 2.37,
-            dist = size * (0.65 + ((i + j) % 4) * 0.14);
-          const tx = Math.round(Math.cos(a) * dist),
-            ty = Math.round(Math.sin(a) * dist);
+        if (index % stride === 0) {
           effectAt(
             i,
-            j % 2 ? "shard" : "glint",
+            "pop-core",
             [
-              { transform: "scale(0)", opacity: 0 },
+              { transform: "scale(.14)", opacity: 0 },
               {
-                transform: "translate(" + tx * 0.56 + "px," + ty * 0.56 + "px) scale(1.05) rotate(40deg)",
-                opacity: 1,
-                offset: 0.35,
+                transform: "scale(1) rotate(" + turn + "deg)",
+                opacity: hits > 12 ? 0.68 : 0.96,
+                offset: 0.36,
               },
-              {
-                transform: "translate(" + tx + "px," + (ty + 5) + "px) scale(.25) rotate(125deg)",
-                opacity: 0,
-              },
+              { transform: "scale(.78) rotate(" + turn * 2 + "deg)", opacity: 0.6, offset: 0.65 },
+              { transform: "scale(.32)", opacity: 0 },
             ],
-            290 + j * 17,
-            188,
-            j % 2 ? tint : "#fffbea",
+            156,
+            at + 16,
+            tint,
+          );
+          scatter(i, count, size, at, tint);
+        }
+        if (i === focus || prize || k) {
+          effectAt(
+            i,
+            "ripple",
+            [
+              { transform: "scale(.5)", opacity: 0 },
+              { transform: "scale(1)", opacity: 0.85, offset: 0.33 },
+              { transform: "scale(1.63)", opacity: 0 },
+            ],
+            220,
+            at,
+            tint,
           );
         }
       }
-      if (large || detonations) {
+      if (step.n === 3 || (step.n === 1 && (hits >= 7 || detonations))) {
         animate(
           $(".court"),
           [
@@ -2039,13 +2073,13 @@ window.AnimalPang = (() => {
             { transform: "translateY(0)" },
           ],
           138,
-          { delay: 206 },
+          { delay: impact + 28 },
         );
       }
     }
     // A turn owns one ticket. Cascades edit it in place instead of racing independent popups.
     // Time after the board settles, including the fade. Manual review stays open.
-    const popupMs = { normal: 1000, special: 1500, fever: 1700, fade: 150 };
+    const popupMs = { normal: 900, special: 1350, fever: 1550, fade: 130 };
     const ticket = $(".payoff"),
       replay = $(".score-replay"),
       recent = $(".last-score");
@@ -2180,7 +2214,7 @@ window.AnimalPang = (() => {
             { transform: "scale(.98) rotate(-1deg)", offset: 0.8 },
             { transform: "scale(1)" },
           ],
-          285,
+          240,
         );
       }
       if (!final || review) {
@@ -2234,12 +2268,20 @@ window.AnimalPang = (() => {
     function squareLabel(count) {
       return "네모팡 +" + count + "칸";
     }
+    // Keep one stable ticket throughout a cascade. Leave room for faraway star targets.
+    function awardSpot(steps) {
+      const bands = [75, 25, 50].map((top) => {
+        const covers = (i) => Math.abs(y(i) + 0.5 - (top * H) / 100) < 1.75;
+        const cost = steps.reduce(
+          (sum, step) => sum + step.hit.filter(covers).length + 3 * step.shots.filter(covers).length,
+          0,
+        );
+        return { top, cost, crowded: steps[0].hit.some(covers) };
+      });
+      return bands.sort((a, b) => Number(a.crowded) - Number(b.crowded) || a.cost - b.cost)[0];
+    }
     function collectAward(data, step) {
-      if (!data.n) {
-        const mean = step.hit.reduce((sum, i) => sum + y(i), 0) / step.hit.length;
-        data.top = mean < 4 ? 73 : 26;
-        data.pet = type(Number(tiles[step.hit[0]].dataset.ball));
-      }
+      if (!data.n) data.pet = type(Number(tiles[step.hit[0]].dataset.ball));
       data.n = step.n;
       data.gain += step.gain;
       data.hits += step.hit.length;
@@ -2353,6 +2395,7 @@ window.AnimalPang = (() => {
       }
     }
     async function dropTiles(step) {
+      const pitch = board.clientHeight / H;
       for (const index of step.hit) tiles[index].classList.remove("reacting");
       balls.forEach((el) => el.getAnimations().forEach((v) => v.cancel()));
       paint(step.next, step.gold);
@@ -2362,12 +2405,13 @@ window.AnimalPang = (() => {
         animate(
           balls[n],
           [
-            { transform: "translateY(" + -100 * d + "%)" },
-            { transform: "translateY(6%) scale(1.05,.94)", offset: 0.82 },
+            { transform: "translateY(" + -pitch * d + "px)", easing: "ease-in" },
+            { transform: "translateY(5%) scale(1.07,.9)", offset: 0.72, easing: "ease-out" },
+            { transform: "translateY(-3%) scale(.98,1.03)", offset: 0.88 },
             { transform: "translateY(0)" },
           ],
           duration,
-          { easing: "cubic-bezier(.42,0,.6,1)" },
+          { easing: "linear" },
         );
       });
       await delay(duration + 12);
@@ -2414,8 +2458,9 @@ window.AnimalPang = (() => {
       } else if (step.n === 3 && !reduced()) {
         pulse(20, 170);
       }
-      burst(step);
-      if (!reduced()) drawAward(award);
+      burst(step, award.origin);
+      const waitForPop = award.crowded && step.n === 1;
+      if (!reduced() && !waitForPop) drawAward(award);
       metrics({
         left: game.left,
         score: before.score + award.gain,
@@ -2427,7 +2472,9 @@ window.AnimalPang = (() => {
       });
       animate($("#pd-score"), [{ transform: "scale(1.15)" }, { transform: "scale(1)" }], 210);
       await delay(popWindow);
-      if (valid()) await dropTiles(step);
+      if (!valid()) return;
+      if (!reduced() && waitForPop) drawAward(award);
+      await dropTiles(step);
     }
     function turnMessage(award, shuffled) {
       if (shuffled) return "동물을 다시 섞었어요!";
@@ -2509,7 +2556,11 @@ window.AnimalPang = (() => {
         }
         if (!valid()) return;
         metrics({ ...before, left: game.left });
+        const { top, crowded } = awardSpot(turn.steps);
         const award = {
+          top,
+          crowded,
+          origin: j,
           stamp,
           n: 0,
           gain: 0,
@@ -2528,7 +2579,7 @@ window.AnimalPang = (() => {
         }
         announceTurn(award, turn);
         if (!game.left) {
-          await delay(1500);
+          await delay(popupMs.special);
           hideAward();
           cue("final");
         }
