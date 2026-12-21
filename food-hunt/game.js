@@ -1,5 +1,6 @@
 window.FoodHunt = (function () {
   "use strict";
+  const columns=7, rows=9, cellCount=columns*rows;
   function template() { return document.getElementById("food-template").content; }
   function rules() {
     return { title: "간식 찾기 규칙", html: template().querySelector(".food-guide").outerHTML };
@@ -62,7 +63,7 @@ window.FoodHunt = (function () {
     let data, pending=null, busy=false, blocked=false, failures=0;
     let practice=null, available=null, firstTap=null;
     let testing=false, official=null;
-    const cells=Array.from({length:77},(_,i)=>{
+    const cells=Array.from({length:cellCount},(_,i)=>{
       const cell=document.createElement('button');
       cell.className='tile closed';
       cell.setAttribute('aria-label',label(i));
@@ -81,7 +82,7 @@ window.FoodHunt = (function () {
       $('grid').appendChild(cell);
       return cell;
     });
-    function label(i){return 'ABCDEFG'[i%7]+(1+Math.floor(i/7))}
+    function label(i){return 'ABCDEFG'[i%columns]+(1+Math.floor(i/columns))}
     function art(food){
       const icon=document.createElement('i');
       icon.className='art f'+food;
@@ -159,7 +160,7 @@ window.FoodHunt = (function () {
         return;
       }
       const turns=data.opened.flatMap((m,i)=>m.food!==undefined?[i+1]:[]);
-      $('share').value=['동네운동회 · 오늘의 간식 찾기',data.day+'  /  7×11',data.nickname+'님이 '+n+'번 만에 간식 3개 완성!','발견 순서  '+turns.join('회 → ')+'회'].join(String.fromCharCode(10));
+      $('share').value=['동네운동회 · 오늘의 간식 찾기',data.day+'  /  '+columns+'×'+rows,data.nickname+'님이 '+n+'번 만에 간식 3개 완성!','발견 순서  '+turns.join('회 → ')+'회'].join(String.fromCharCode(10));
       $('feedback').textContent='';
       modal('finish','오늘의 간식 완성!');
     }
@@ -299,7 +300,7 @@ window.FoodHunt = (function () {
         if(disposed)return;
         const layout=reply.layouts?.find(cells=>
           Array.isArray(cells) && cells.length===3 && new Set(cells).size===3 &&
-          cells.every(i=>Number.isInteger(i) && i>=0 && i<77) &&
+          cells.every(i=>Number.isInteger(i) && i>=0 && i<cellCount) &&
           (!lastLayout || cells.some(i=>!lastLayout.includes(i))));
         if(!layout)throw new Error('layout');
         if(!testing)official=data;
@@ -387,7 +388,7 @@ window.FoodHunt = (function () {
     function startPractice(verifiedLayout){
       if(verifiedLayout)practice=verifiedLayout.slice();
       else {
-        const deck=Array.from({length:77},(_,i)=>i);
+        const deck=Array.from({length:cellCount},(_,i)=>i);
         practice=Array.from({length:3},()=>deck.splice(Math.floor(Math.random()*deck.length),1)[0]);
       }
       data={opened:[],done:false};
@@ -396,7 +397,7 @@ window.FoodHunt = (function () {
     function practiceTurn(i){
       const moves=data.opened.map(c=>c.i).concat(i);
       const left=practice.filter(n=>!moves.includes(n));
-      const dist=(a,b)=>Math.abs(a%7-b%7)+Math.abs(Math.floor(a/7)-Math.floor(b/7));
+      const dist=(a,b)=>Math.abs(a%columns-b%columns)+Math.abs(Math.floor(a/columns)-Math.floor(b/columns));
       data.done=!left.length;
       data.opened=moves.map(n=>practice.includes(n)?{i:n,food:practice.indexOf(n)}:
         {i:n,d:Math.min(...(left.length?left:[i]).map(t=>dist(n,t)))});
