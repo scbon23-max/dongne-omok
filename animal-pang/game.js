@@ -989,7 +989,7 @@ window.AnimalPang = (() => {
       if (!allowed()) return pause();
       if (quiet() && !board.querySelector(".suggest")) {
         const tiles = [...board.querySelectorAll(".tile:not(.gold, .power, .reacting, .aim)")];
-        const count = Math.min(tiles.length, 1 + Math.floor(Math.random() * 5));
+        const count = Math.min(tiles.length, 5 + Math.floor(Math.random() * 6));
         const others = tiles.filter((tile) => !previous.has(tile));
         const choices = others.length >= count ? others : tiles;
         previous.clear();

@@ -369,7 +369,7 @@ async function phone(t, withPowers = false, iphone = false) {
   await game.locator(".with-reactions").waitFor();
   return { page, game, tiles, errors };
 }
-test("Idle gestures pick 1–5 different tiles every 5–10 seconds without changing the round", async (t) => {
+test("Idle gestures pick 5–10 different tiles every 5–10 seconds without changing the round", async (t) => {
   const { page, game, tiles, errors } = await phone(t, true);
   await game.locator(".return").tap();
   const time = new Date("2026-12-21T03:00:00Z");
@@ -392,7 +392,7 @@ test("Idle gestures pick 1–5 different tiles every 5–10 seconds without chan
   let untilNext = 5000;
   let previous = [];
   for (const [species, name] of names.entries()) {
-    const count = Math.min(species + 1, 5);
+    const count = 5 + species;
     const delay = species % 2 === 0 ? 10000 : 5000;
     // Force both timing boundaries and each group size, aiming the first draw at each species.
     await game.evaluate(
@@ -402,7 +402,7 @@ test("Idle gestures pick 1–5 different tiles every 5–10 seconds without chan
         );
         const index = choices.findIndex((t) => +t.dataset.ball === species);
         if (index < 0) throw new Error("Species missing from fixture");
-        const draws = [(count - 0.5) / 5, (index + 0.5) / choices.length, ...Array(count - 1).fill(0)];
+        const draws = [(species + 0.5) / 6, (index + 0.5) / choices.length, ...Array(count - 1).fill(0)];
         Math.random = () => draws.shift() ?? (delay === 10000 ? 0.99999 : 0);
       },
       { species, count, delay, previous },
@@ -430,7 +430,7 @@ test("Idle gestures pick 1–5 different tiles every 5–10 seconds without chan
     Math.random = () => 0.99;
   });
   await page.clock.runFor(untilNext);
-  assert.equal(await idle.count(), 5);
+  assert.equal(await idle.count(), 10);
   await tiles.first().tap();
   assert.equal(await idle.count(), 0);
   const staysStill = async () => {
@@ -447,13 +447,13 @@ test("Idle gestures pick 1–5 different tiles every 5–10 seconds without chan
   await staysStill();
   await game.locator(".got").tap();
   await page.clock.fastForward(10000);
-  assert.equal(await idle.count(), 5);
+  assert.equal(await idle.count(), 10);
   await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
   assert.equal(await idle.count(), 0);
   await staysStill();
   await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
   await page.clock.fastForward(10000);
-  assert.equal(await idle.count(), 5);
+  assert.equal(await idle.count(), 10);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await idle.first().waitFor({ state: "detached" });
   await staysStill();
