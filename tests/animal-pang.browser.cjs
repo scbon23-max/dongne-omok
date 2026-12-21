@@ -469,6 +469,133 @@ test("Power badges, range previews, reaction sprites and guide fit a small phone
   assert.ok(await game.locator(".payoff").evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
   assert.deepEqual(errors, []);
 });
+test("Daily standings compare actual scores across ties, keep attempts private and share today's best only", async (t) => {
+  const { page, game, errors } = await phone(t);
+  await page.evaluate(() => {
+    const mine = { nickname: "fixture", place: 3, best: 65400, tries: 3, finished: 2 };
+    const first = { nickname: "햇살", place: 1, tied: true, best: 66650, tries: 4, finished: 4 };
+    const people = [
+      first,
+      { ...first, nickname: "토끼" },
+      mine,
+      { nickname: "<b>아주긴이름</b>", tries: 1, place: null, best: null },
+    ];
+    const history = [
+      { attempt: 3, score: 65400, combo: 12, gold: 8, fevers: 2 },
+      { attempt: 2, score: null },
+      { attempt: 1, score: 51000, combo: 7, gold: 4, fevers: 1 },
+    ];
+    const today = "2026-12-21";
+    window.shares = [];
+    window.gameRequest = async (action, day, id, stats) => {
+      const base = { day, today, first: "2026-12-18", seed: 20261221, status: "unavailable" };
+      if (action === "share") window.shares.push({ day, stats });
+      if (day === "2026-12-18") return { ...base, mine: null, people: [], history: [] };
+      if (day === "2026-12-19") {
+        const winner = { ...mine, place: 1, tied: true };
+        return { ...base, mine: winner, people: [winner, { ...first, best: mine.best }], history };
+      }
+      if (day === "2026-12-20") {
+        const winner = { ...mine, place: 1, best: 100000000 };
+        return { ...base, mine: winner, people: [winner, { ...first, place: 2, tied: false }], history };
+      }
+      return { ...base, people, mine, history, status: window.shares.length ? "queued" : "ready" };
+    };
+  });
+  const modal = game.locator(".ranking");
+  const share = modal.locator(".share");
+  await game.locator(".ranks").tap();
+  await modal.locator(".score-row.self").waitFor();
+  assert.equal(await modal.locator(".rank-gap").textContent(), "1위와 1,250점 차이");
+  assert.equal(await modal.locator(".position[data-medal='1']").count(), 2);
+  assert.equal(await modal.locator(".position[data-medal='2']").count(), 0);
+  assert.equal(await modal.locator(".self .points").textContent(), "65,400점");
+  assert.equal(await modal.locator(".score-info b b").count(), 0);
+  assert.equal(await modal.locator(".scores .incomplete").count(), 1);
+  for (const [width, height] of [
+    [320, 568],
+    [393, 852],
+    [667, 375],
+  ]) {
+    await page.setViewportSize({ width, height });
+    assert.deepEqual(await modal.boundingBox(), { x: 0, y: 0, width, height });
+    assert.ok(await modal.locator(".rank-scroll").evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    assert.ok(await share.evaluate((el) => el.getBoundingClientRect().bottom <= window.innerHeight));
+    assert.ok(
+      await modal
+        .locator(".rank-switch button")
+        .evaluateAll((els) => els.every((el) => el.getBoundingClientRect().height >= 44)),
+    );
+  }
+  await modal.locator(".rank-personal").tap();
+  assert.equal(await modal.locator(".mine .top-run").count(), 1);
+  assert.match(await modal.locator(".top-run").textContent(), /최대 12콤보 · 황금칸 8개 · 피버 2회/);
+  assert.equal(await modal.locator(".attempt-count").textContent(), "총 3회 도전 · 2회 완주");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await modal.locator(".prev").tap();
+  await modal.locator(".winner").waitFor();
+  assert.equal(await modal.locator(".rank-gap").textContent(), "2위보다 99,933,350점 앞서요!");
+  assert.ok(await modal.locator(".mine").isVisible());
+  assert.ok(await share.isHidden());
+  assert.ok(await modal.locator(".rank-best").evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  await modal.locator(".prev").tap();
+  await modal.locator(".rank-label b").filter({ hasText: "공동 1위" }).waitFor();
+  assert.match(await modal.locator(".rank-gap").textContent(), /2명이/);
+  await modal.locator(".prev").tap();
+  await modal.locator(".mine .rank-empty").waitFor();
+  assert.ok(await modal.locator(".prev").isDisabled());
+  await modal.locator(".rank-group").tap();
+  assert.ok(await modal.locator(".scores .rank-empty").isVisible());
+  await modal.locator(".rank-today").tap();
+  await share.waitFor();
+  assert.deepEqual(await page.evaluate(() => window.shares), []);
+  await share.tap();
+  await share.filter({ hasText: "공유 대기" }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.shares), [
+    { day: "2026-12-21", stats: { tries: 3, best: 65400 } },
+  ]);
+  assert.ok(await share.isDisabled());
+  await modal.locator(".close").tap();
+  assert.deepEqual(errors, []);
+});
+test("An old date response cannot overwrite a newer ranking and a failed refresh can be retried", async (t) => {
+  const { page, game, errors } = await phone(t);
+  await page.evaluate(() => {
+    const today = "2026-12-21";
+    const mine = { nickname: "fixture", place: 1, best: 7000, tries: 1, finished: 1 };
+    window.gameRequest = async (action, day) => {
+      const base = { day, today, first: "2026-12-18", seed: 20261221, status: "ready", history: [] };
+      if (window.offline) throw Error("offline");
+      if (day !== today) {
+        await new Promise((resolve) => {
+          window.releasePrevious = resolve;
+        });
+        return { ...base, mine: null, people: [] };
+      }
+      return { ...base, mine, people: [mine] };
+    };
+  });
+  await game.locator(".ranks").tap();
+  const modal = game.locator(".ranking");
+  await modal.locator(".winner").waitFor();
+  await modal.locator(".prev").tap();
+  await modal.locator(".rank-today").tap();
+  await modal.locator(".winner").waitFor();
+  await page.evaluate(() => {
+    window.releasePrevious();
+    window.offline = true;
+  });
+  assert.equal(await modal.locator(".rank-best").textContent(), "7,000점");
+  await modal.locator(".rank-refresh").tap();
+  await modal.locator(".rank-status").filter({ hasText: "불러오지 못했어요" }).waitFor();
+  assert.ok(await modal.locator(".share").isHidden());
+  await page.evaluate(() => {
+    window.offline = false;
+  });
+  await modal.locator(".rank-refresh").tap();
+  await modal.locator(".winner").waitFor();
+  assert.deepEqual(errors, []);
+});
 test("Illustrated lessons fill the phone, preserve the round and support large touch controls", async (t) => {
   const { page, game, tiles, errors } = await phone(t);
   await page.emulateMedia({ reducedMotion: "reduce" });
