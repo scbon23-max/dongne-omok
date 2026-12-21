@@ -147,6 +147,14 @@
 #pang-day .reacting .badge {
   opacity: 0.3;
 }
+#pang-day .feedback-controls {
+  display: flex;
+  align-items: center;
+}
+#pang-day #pd-vibration[aria-pressed="true"] .no-shake,
+#pang-day #pd-vibration[aria-pressed="false"] .shake {
+  display: none;
+}
 #pang-day .sound,
 #pang-day .guide {
   width: 42px;

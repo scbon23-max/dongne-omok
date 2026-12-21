@@ -127,6 +127,7 @@ test("Menu visibility, account sessions, ranked results and one-click sharing", 
     };
     await launch();
     assert.equal(await tiles.count(), 63);
+    assert.equal(await field.locator("#pd-vibration").getAttribute("aria-pressed"), "false");
     const engine = create(seed);
     const initial = JSON.stringify(engine.game.b);
     async function step() {
@@ -211,10 +212,14 @@ test("Menu visibility, account sessions, ranked results and one-click sharing", 
     await page.close();
   }
 });
-test("Power badges, range previews, reaction sprites and guide fit a small phone", async (t) => {
+async function phone(t, withPowers = false) {
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 320, height: 610 }, hasTouch: true });
+  const page = await browser.newPage({
+    viewport: { width: 320, height: 610 },
+    hasTouch: true,
+    reducedMotion: "no-preference",
+  });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.setDefaultTimeout(6000);
@@ -234,32 +239,117 @@ test("Power badges, range previews, reaction sprites and guide fit a small phone
   await page.addStyleTag({ path: path.join(base, "styles.css") });
   for (const file of ["animal-pang/core.js", "animal-pang/game.js"])
     await page.addScriptTag({ path: path.join(base, file) });
-  await page.evaluate((seed) => {
-    const create = AnimalPangCore.create;
-    AnimalPangCore.create = (day) => {
-      const engine = create(day);
-      if (day === seed) [15, 19, 37, 40].forEach((index, i) => (engine.game.b[index] += engine.K * (i + 1)));
-      return engine;
-    };
-    const data = {
-      day: "2026-12-21",
-      today: "2026-12-21",
-      seed,
-      mine: null,
-      people: [],
-      history: [],
-      status: "unavailable",
-    };
-    AnimalPang.enter(document.querySelector("main"), {
-      assetUrl: (path) => path,
-      nickname: "fixture",
-      leave() {},
-      request: async () => data,
-    });
-  }, seed);
+  await page.evaluate(
+    ({ seed, withPowers }) => {
+      window.pulses = [];
+      Object.defineProperty(navigator, "vibrate", {
+        configurable: true,
+        value: (pattern) => {
+          window.pulses.push(pattern);
+          return true;
+        },
+      });
+      const create = AnimalPangCore.create;
+      AnimalPangCore.create = (day) => {
+        const engine = create(day);
+        if (withPowers && day === seed)
+          [15, 19, 37, 40].forEach((index, i) => (engine.game.b[index] += engine.K * (i + 1)));
+        return engine;
+      };
+      const data = {
+        day: "2026-12-21",
+        today: "2026-12-21",
+        seed,
+        mine: null,
+        people: [],
+        history: [],
+        status: "unavailable",
+      };
+      window.startRound = () =>
+        AnimalPang.enter(document.querySelector("main"), {
+          assetUrl: (path) => path,
+          nickname: "fixture",
+          leave() {},
+          request: async () => data,
+        });
+      window.startRound();
+    },
+    { seed, withPowers },
+  );
   const game = page.locator("main"),
     tiles = game.locator(".tile");
   await game.locator(".with-reactions").waitFor();
+  return { page, game, tiles, errors };
+}
+test("Mobile vibration follows impacts, respects independent settings and handles unsupported devices", async (t) => {
+  const { page, game, tiles, errors } = await phone(t);
+  const vibration = game.locator("#pd-vibration");
+  const sound = game.locator("#pd-sound");
+  const pulses = () => page.evaluate(() => window.pulses);
+  const swap = async (a, b) => {
+    await tiles.nth(a).tap();
+    await tiles.nth(b).tap();
+  };
+  const settled = () => game.locator(".score-replay:enabled").waitFor({ timeout: 15000 });
+  await sound.tap();
+  assert.equal(await sound.getAttribute("aria-pressed"), "false");
+  assert.equal(await vibration.getAttribute("aria-pressed"), "true");
+  await swap(0, 1);
+  await game.locator(".msg").filter({ hasText: "다시 해봐요" }).waitFor();
+  assert.deepEqual(await pulses(), []);
+  await swap(...create(seed).hint());
+  await settled();
+  assert.deepEqual(await pulses(), [26, 20, [18, 48, 26]]);
+  await swap(5, 6);
+  await settled();
+  assert.deepEqual(await pulses(), [26, 20, [18, 48, 26], 13]);
+  await vibration.tap();
+  await game.locator(".return").tap();
+  await page.evaluate(() => window.startRound());
+  await tiles.first().waitFor();
+  assert.equal(await vibration.getAttribute("aria-pressed"), "false");
+  await game.locator(".punch").tap();
+  await tiles.nth(10).tap();
+  await settled();
+  assert.equal((await pulses()).length, 4);
+  await vibration.tap();
+  assert.equal((await pulses()).at(-1), 14);
+  assert.equal(await sound.getAttribute("aria-pressed"), "false");
+  await game.locator(".return").tap();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "vibrate", { value: undefined });
+    window.startRound();
+  });
+  await tiles.first().waitFor();
+  assert.equal(await vibration.isVisible(), false);
+  assert.equal(await sound.isVisible(), true);
+  assert.deepEqual(errors, []);
+});
+test("Leaving the page suppresses upcoming vibrations, and a blocked API never stops a move", async (t) => {
+  const { page, game, tiles, errors } = await phone(t);
+  await tiles.nth(3).tap();
+  await page.evaluate(() => {
+    window.addEventListener("pointerup", () => window.dispatchEvent(new Event("pagehide")), { once: true });
+  });
+  await tiles.nth(4).tap();
+  await game.locator(".score-replay:enabled").waitFor();
+  assert.deepEqual(await page.evaluate(() => window.pulses), []);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "vibrate", {
+      value: () => {
+        window.blocked = true;
+        throw new Error("Vibration blocked");
+      },
+    });
+  });
+  await game.locator(".punch").tap();
+  await tiles.nth(20).tap();
+  await page.waitForFunction(() => window.blocked);
+  await game.locator(".score-replay:enabled").waitFor({ timeout: 15000 });
+  assert.deepEqual(errors, []);
+});
+test("Power badges, range previews, reaction sprites and guide fit a small phone", async (t) => {
+  const { page, game, tiles, errors } = await phone(t, true);
   assert.equal(await game.locator("h2").innerText(), "동물팡");
   assert.match(await game.locator("h2").evaluate((el) => getComputedStyle(el).fontFamily), /DongnePoster/);
   assert.equal(await game.locator(".board svg.badge").count(), 4);
@@ -298,6 +388,7 @@ test("Power badges, range previews, reaction sprites and guide fit a small phone
   await page.waitForFunction(() => document.querySelector("main").shadowRoot.querySelector(".beam"));
   await page.waitForFunction(() => !document.querySelector("main").shadowRoot.querySelector(".reacting"));
   await game.locator(".score-replay:enabled").waitFor({ timeout: 15000 });
+  assert.equal(await page.evaluate(() => window.pulses[0]), 30);
   await page.waitForTimeout(1200);
   assert.ok(await game.locator(".payoff").isVisible());
   assert.ok(await game.locator(".payoff").evaluate((el) => el.scrollWidth <= el.clientWidth + 1));

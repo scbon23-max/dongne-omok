@@ -210,7 +210,10 @@ window.AnimalPang = (() => {
 <div class="mast">
 <button class="return" type="button" aria-label="대기실로 돌아가기">‹ 대기실</button>
 <h2>동물<span>팡</span></h2>
-<button class="sound " type="button" id="pd-sound" aria-label="효과음" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9H7L13 4V20L7 15H3Z"/><path id="pd-wave" d="M17 10L22 15M17 15L22 10"/></svg></button>
+<div class="feedback-controls">
+<button class="sound" type="button" id="pd-vibration" aria-label="진동" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7.5" y="3" width="9" height="18" rx="2"/><path d="M11 18h2"/><path class="shake" d="M4.5 7Q2.5 12 4.5 17M19.5 7Q21.5 12 19.5 17M1.5 9Q.5 12 1.5 15M22.5 9Q23.5 12 22.5 15"/><path class="no-shake" d="M3 3l18 18"/></svg></button>
+<button class="sound" type="button" id="pd-sound" aria-label="효과음" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9H7L13 4V20L7 15H3Z"/><path id="pd-wave" d="M17 10L22 15M17 15L22 10"/></svg></button>
+</div>
 </div>
 <div class="recordbar"><span class="daily">오늘의 기록</span><button class="ranks" type="button">기록·순위 ›</button></div>
 <div class="dash">
@@ -667,6 +670,66 @@ window.AnimalPang = (() => {
     $(".result-art").innerHTML = art(0) + art(5) + art(1);
 
     const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Feedback is optional and never part of board generation, scoring or replay.
+    const vibration = $("#pd-vibration");
+    const vibrationKey = "animal-pang-vibration:" + api.nickname;
+    const canVibrate =
+      typeof navigator.vibrate === "function" &&
+      (navigator.maxTouchPoints > 0 || matchMedia("(any-pointer: coarse)").matches);
+    let vibrateOn = !reduced(),
+      pulseTimer,
+      pulseUntil = 0,
+      pulseTurn = false;
+    try {
+      const choice = localStorage.getItem(vibrationKey);
+      if (choice !== null) vibrateOn = choice === "on";
+    } catch {}
+    vibration.hidden = !canVibrate;
+    vibration.setAttribute("aria-pressed", String(vibrateOn && canVibrate));
+    function stopVibration() {
+      clearTimeout(pulseTimer);
+      pulseTurn = false;
+      if (performance.now() < pulseUntil) {
+        try {
+          navigator.vibrate(0);
+        } catch {}
+      }
+      pulseUntil = 0;
+    }
+    function pulse(pattern, wait = 0, preview = false) {
+      if (!canVibrate || !vibrateOn || (!pulseTurn && !preview)) return;
+      const fire = () => {
+        if (!valid() || document.hidden || !vibrateOn || (!pulseTurn && !preview)) return;
+        if (performance.now() < pulseUntil) return;
+        try {
+          if (navigator.vibrate(pattern)) {
+            pulseUntil =
+              performance.now() + (Array.isArray(pattern) ? pattern.reduce((a, b) => a + b, 0) : pattern);
+          }
+        } catch {} // Some embedded browsers expose the API but disallow the call.
+      };
+      clearTimeout(pulseTimer);
+      if (wait) pulseTimer = setTimeout(fire, wait);
+      else fire();
+    }
+    vibration.onclick = () => {
+      stopVibration();
+      vibrateOn = !vibrateOn;
+      vibration.setAttribute("aria-pressed", String(vibrateOn));
+      try {
+        localStorage.setItem(vibrationKey, vibrateOn ? "on" : "off");
+      } catch {}
+      if (vibrateOn) pulse(14, 0, true);
+    };
+    lifetime.signal.addEventListener("abort", stopVibration, { once: true });
+    document.addEventListener(
+      "visibilitychange",
+      () => {
+        if (document.hidden) stopVibration();
+      },
+      { signal: lifetime.signal },
+    );
+    window.addEventListener("pagehide", stopVibration, { signal: lifetime.signal });
     const delay = (ms) => new Promise((r) => setTimeout(r, reduced() ? 0 : ms));
     function animate(el, keys, time, options = {}) {
       if (!el.animate || reduced()) return;
@@ -1274,6 +1337,7 @@ window.AnimalPang = (() => {
       let total = game.score;
       try {
         const turn = play(i, j, stamp);
+        pulseTurn = !!turn && !document.hidden && vibrateOn;
         if (turn) recordMove(i, j, stamp);
         const award = { stamp, n: 0, gain: 0, hits: 0, coins: 0, power: 0, reward: turn?.won || 0, rows: [] };
         const pan = (x(i) / (W - 1) - 0.5) * 0.76;
@@ -1301,6 +1365,7 @@ window.AnimalPang = (() => {
             222,
           );
           playCue("punch");
+          pulse(30, reduced() ? 0 : 135);
           await delay(228);
           paw.remove();
         } else {
@@ -1358,6 +1423,13 @@ window.AnimalPang = (() => {
               hot: step.hot,
               power,
             });
+          // One impact, one accent on a long chain, and one reward at most.
+          if (!stamp && step.n === 1) {
+            const strong = power || step.shots.length || step.hit.length >= 7;
+            pulse(strong ? 26 : 13, reduced() ? 0 : 170);
+          } else if (step.n === 3 && !reduced()) {
+            pulse(20, 170);
+          }
           burst(step);
           if (!reduced()) drawAward(award);
           total += step.gain;
@@ -1404,6 +1476,7 @@ window.AnimalPang = (() => {
         if (award.fever && !complete) award.pet = 0;
         if (award.created && !game.b.some((v) => skill(v) === award.created)) award.created = 0;
         lastAward = award;
+        if (award.bonus || award.fever) pulse([18, 48, 26]);
         if (valid()) drawAward(award, true);
         msg.textContent = turn.shuffled
           ? "동물을 다시 섞었어요!"
