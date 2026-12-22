@@ -145,7 +145,7 @@ test("room visibility follows the catalog and Hold'em rooms are public", () => {
   }
   assert.match(
     game,
-    /function roomIsDiscoverable\(id\)[\s\S]*def\.discoverable === false/
+    /function roomIsDiscoverable\(id\)[\s\S]*def\.discoverable !== false/
   );
   assert.match(
     game,

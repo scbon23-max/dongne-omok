@@ -34,11 +34,11 @@
 })();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
-<meta name="app-build" content="20261222-animal-pang-v2">
+<meta name="app-build" content="20261222-game-room-v3">
 <title>동네 운동회 게임방</title>
 <meta property="og:type" content="website">
 <meta property="og:title" content="동네 운동회 게임방">
-<meta property="og:description" content="닉네임 넣고 바로 한 판! 오목·알까기·캐치마인드·땅따먹기·8인 텍사스 홀덤·동물팡·간식 찾기">
+<meta property="og:description" content="닉네임 넣고 바로 한 판! 오목·알까기·캐치마인드·8인 텍사스 홀덤·동물팡·간식 찾기">
 <meta property="og:image" content="https://scbon23-max.github.io/dongne-omok/assets/og-games-thumbnail.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -793,114 +793,6 @@
   <div class="room-strip" id="room-strip-relay"></div>
 </section>
 
-<!-- 땅따먹기 게임 화면 -->
-<section id="territorygame" class="screen game-screen territory-screen hidden">
-  <div id="territory-stage" class="territory-stage">
-    <canvas id="territory-board" width="720" height="1080" aria-label="내 색으로 땅을 차지하는 실시간 경기장"></canvas>
-
-    <div class="territory-utility" aria-label="방 메뉴">
-      <button id="territory-people-btn" type="button"><span id="territory-people-count">0</span>명</button>
-      <button id="territory-leave-btn" type="button">나가기</button>
-      <button id="territory-menu-btn" type="button" aria-label="메뉴">⋯</button>
-    </div>
-
-    <div class="territory-time" aria-label="남은 시간">
-      <span aria-hidden="true">⏱</span>
-      <strong id="territory-time">01:00</strong>
-    </div>
-
-    <div id="territory-scoreboard" class="territory-scoreboard" aria-label="영역 순위"></div>
-
-    <div class="territory-minimap-shell" aria-label="전체 영역 미니맵">
-      <canvas id="territory-minimap" width="180" height="270"></canvas>
-    </div>
-
-    <div id="territory-focus-hud" class="territory-focus-hud hidden" aria-hidden="true">
-      <span id="territory-focus-dot" class="territory-focus-dot" aria-hidden="true"></span>
-      <span class="territory-focus-label">관전</span>
-      <strong id="territory-focus-name">선수</strong>
-      <span id="territory-focus-area">0.0%</span>
-    </div>
-
-    <div id="territory-countdown" class="territory-countdown hidden" role="status" aria-live="assertive" aria-atomic="true" aria-hidden="true">
-      <span id="territory-countdown-label">곧 시작해요</span>
-      <strong id="territory-countdown-value">3</strong>
-    </div>
-
-    <div id="territory-status" class="territory-status hidden" aria-hidden="true">
-      <strong id="territory-status-title">잠시 후 다시 출발해요</strong>
-      <span id="territory-status-detail"></span>
-      <span id="territory-respawn-time" class="territory-respawn-time"></span>
-      <span id="territory-status-announcement" class="territory-status-announcement" role="status" aria-live="assertive" aria-atomic="true"></span>
-    </div>
-
-    <section id="territory-lobby" class="territory-panel territory-lobby">
-      <div class="territory-panel-content">
-        <div class="territory-panel-head">
-          <h2 id="territory-lobby-title">땅따먹기</h2>
-          <button id="territory-lobby-rules-btn" class="territory-panel-rules-btn" type="button" aria-label="땅따먹기 규칙 보기">규칙</button>
-        </div>
-
-        <div class="territory-lobby-guide">
-          <div class="territory-lobby-route" aria-hidden="true"><span></span><i></i><span></span></div>
-          <p id="territory-lobby-copy">밖으로 나갔다 내 땅으로 돌아오면 영역이 넓어져요</p>
-          <span class="territory-lobby-control">화면을 원하는 방향으로 밀어 이동해요</span>
-        </div>
-
-        <div class="territory-role-list" aria-live="polite">
-          <div><span>참가</span><div id="territory-participants"></div></div>
-          <div><span>관전</span><div id="territory-spectators"></div></div>
-        </div>
-
-        <div class="territory-lobby-actions">
-          <button id="territory-role-btn" class="territory-secondary" type="button" aria-pressed="false">관전하기</button>
-          <button id="territory-ready-btn" class="territory-secondary hidden" type="button" aria-pressed="false">레디</button>
-          <button id="territory-start-btn" class="territory-primary hidden" type="button">연습 시작</button>
-        </div>
-      </div>
-    </section>
-
-    <section id="territory-finished" class="territory-panel territory-finished hidden">
-      <div class="territory-panel-content">
-        <div class="territory-finished-scroll">
-          <div class="territory-panel-head">
-            <h2 id="territory-finished-title">경기 결과</h2>
-            <button id="territory-finished-rules-btn" class="territory-panel-rules-btn" type="button" aria-label="땅따먹기 규칙 보기">규칙</button>
-          </div>
-          <div id="territory-finished-list" class="territory-finished-list"></div>
-
-          <div class="territory-next-round">
-            <div class="territory-next-round-head">
-              <strong>다음 게임 준비</strong>
-              <span id="territory-next-round-status" aria-live="polite"></span>
-            </div>
-            <div class="territory-role-list" aria-live="polite">
-              <div><span>참가</span><div id="territory-finished-participants"></div></div>
-              <div><span>관전</span><div id="territory-finished-spectators"></div></div>
-            </div>
-          </div>
-        </div>
-
-        <div class="territory-finished-actions territory-sticky-actions">
-          <button id="territory-finished-role-btn" class="territory-secondary" type="button" aria-pressed="false">관전하기</button>
-          <button id="territory-again-btn" class="territory-primary" type="button" aria-pressed="false">다시 준비</button>
-        </div>
-      </div>
-    </section>
-
-    <div id="territory-chat-overlay" class="chat-overlay territory-chat-overlay"></div>
-    <div id="territory-chat-row" class="territory-chat-row">
-      <label class="territory-chat-label" for="territory-chat-input">채팅 메시지</label>
-      <input id="territory-chat-input" class="chat-input" type="text" maxlength="80" placeholder="채팅 입력" autocomplete="off" enterkeyhint="send" aria-label="채팅 메시지">
-      <button id="territory-chat-send" type="button" aria-label="채팅 보내기">보내기</button>
-    </div>
-
-    <div class="territory-swipe-hint" aria-hidden="true"><span>↗</span> 원하는 방향으로 밀어 이동</div>
-  </div>
-
-  <div class="room-strip" id="room-strip-territory"></div>
-</section>
-
 <!-- 텍사스 홀덤 게임 화면 -->
 <section id="holdemgame" class="screen game-screen holdem-screen hidden">
   <div id="holdem-stage" class="holdem-stage">
@@ -1609,7 +1501,6 @@
       <button class="menu-item" data-rules="terr">점령전 규칙</button>
       <button class="menu-item" data-rules="catchmind">캐치마인드 규칙</button>
       <button class="menu-item hidden" data-rules="relay">이어그리기 규칙</button>
-      <button class="menu-item admin-only" data-rules="territory">땅따먹기 규칙</button>
       <button class="menu-item" data-rules="holdem">텍사스 홀덤 규칙</button>
       <button class="menu-item" data-rules="food">간식 찾기 규칙</button>
     </div>
@@ -2018,7 +1909,6 @@
     { src: "catchmind-levels.js" },
     { src: "catchmind.js" },
     { src: "relay-drawing.js" },
-    { src: "territory-rush.js" },
     { src: "admin-members.js" },
     { src: "member-access-watch.js" },
     { src: "food-hunt/core.js" },

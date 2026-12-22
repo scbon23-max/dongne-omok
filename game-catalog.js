@@ -79,25 +79,6 @@ window.GameCatalog = (function () {
       onlineNumId: "relay-online-num",
       onlineTotalId: null
     },
-    territory: {
-      id: "territory",
-      family: "territory",
-      name: "땅따먹기",
-      rankName: "땅따먹기",
-      rankable: false,
-      createAdminOnly: false,
-      maxRoomMembers: 10,
-      maxPlayers: 8,
-      controller: "TerritoryRush",
-      screenId: "territorygame",
-      roomStripId: "room-strip-territory",
-      chatLogId: null,
-      chatInputId: "territory-chat-input",
-      chatOverlayId: "territory-chat-overlay",
-      onlineListId: null,
-      onlineNumId: "territory-people-count",
-      onlineTotalId: null
-    },
     holdem: {
       id: "holdem",
       family: "holdem",
@@ -200,7 +181,7 @@ window.GameCatalog = (function () {
     }
   };
 
-  var order = ["omok", "alk", "alk_terr", "catchmind", "relay", "territory", "holdem", "food", "animal"];
+  var order = ["omok", "alk", "alk_terr", "catchmind", "relay", "holdem", "food", "animal"];
 
   function get(id) {
     return defs[id] || null;

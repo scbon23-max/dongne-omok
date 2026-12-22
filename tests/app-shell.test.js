@@ -16,7 +16,6 @@ const alkkagi = fs.readFileSync(path.join(root, "alkkagi.js"), "utf8");
 const catchmind = fs.readFileSync(path.join(root, "catchmind.js"), "utf8");
 const catchmindLevelMockup = fs.readFileSync(path.join(root, "catchmind-level-system-mockup.html"), "utf8");
 const relayDrawing = fs.readFileSync(path.join(root, "relay-drawing.js"), "utf8");
-const territoryRush = fs.readFileSync(path.join(root, "territory-rush.js"), "utf8");
 const styles = fs.readFileSync(path.join(root, "styles.css"), "utf8");
 const inlineScripts = Array.from(index.matchAll(/<script>([\s\S]*?)<\/script>/g), (match) => match[1]);
 const shellSource = inlineScripts.find((source) => source.includes("window.AppShell ="));
@@ -47,7 +46,6 @@ test("the app shell versions every local runtime asset from one build", () => {
     "catchmind-levels.js",
     "catchmind.js",
     "relay-drawing.js",
-    "territory-rush.js",
     "admin-members.js",
     "game.js"
   ];
@@ -96,8 +94,8 @@ test("the app shell loads local scripts sequentially with the same revision", ()
   assert.equal(styles[0].href, "styles.css?v=" + encodeURIComponent(version));
   assert.equal(scripts[0].src, "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.111.0");
 
-  for (let i = scripts.length - 1; i < 27; i++) scripts[i].onload();
-  assert.equal(scripts.length, 28);
+  for (let i = scripts.length - 1; i < 26; i++) scripts[i].onload();
+  assert.equal(scripts.length, 27);
   assert.equal(scripts[1].src, "config.js?v=" + encodeURIComponent(version));
   assert.equal(scripts[5].src, "pro-hint-explain.js?v=" + encodeURIComponent(version));
   assert.equal(scripts[12].src, "holdem-engine.js?v=" + encodeURIComponent(version));
@@ -105,16 +103,15 @@ test("the app shell loads local scripts sequentially with the same revision", ()
   assert.equal(scripts[14].src, "holdem.js?v=" + encodeURIComponent(version));
   assert.equal(scripts[16].src, "catchmind-levels.js?v=" + encodeURIComponent(version));
   assert.equal(scripts[18].src, "relay-drawing.js?v=" + encodeURIComponent(version));
-  assert.equal(scripts[19].src, "territory-rush.js?v=" + encodeURIComponent(version));
-  assert.equal(scripts[20].src, "admin-members.js?v=" + encodeURIComponent(version));
-  assert.equal(scripts[21].src, "member-access-watch.js?v=" + encodeURIComponent(version));
-  assert.equal(scripts[22].src, "food-hunt/core.js?v=" + encodeURIComponent(version));
-  assert.equal(scripts[23].src, "food-hunt/game.js?v=" + encodeURIComponent(version));
-  assert.equal(scripts[24].src, "animal-pang/core.js?v=" + encodeURIComponent(version));
-  assert.equal(scripts[25].src, "animal-pang/game.js?v=" + encodeURIComponent(version));
+  assert.equal(scripts[19].src, "admin-members.js?v=" + encodeURIComponent(version));
+  assert.equal(scripts[20].src, "member-access-watch.js?v=" + encodeURIComponent(version));
+  assert.equal(scripts[21].src, "food-hunt/core.js?v=" + encodeURIComponent(version));
+  assert.equal(scripts[22].src, "food-hunt/game.js?v=" + encodeURIComponent(version));
+  assert.equal(scripts[23].src, "animal-pang/core.js?v=" + encodeURIComponent(version));
+  assert.equal(scripts[24].src, "animal-pang/game.js?v=" + encodeURIComponent(version));
   assert.equal(styles[1].href, "rank-hub.css?v=" + encodeURIComponent(version));
-  assert.equal(scripts[26].src, "rank-hub.js?v=" + encodeURIComponent(version));
-  assert.equal(scripts[27].src, "game.js?v=" + encodeURIComponent(version));
+  assert.equal(scripts[25].src, "rank-hub.js?v=" + encodeURIComponent(version));
+  assert.equal(scripts[26].src, "game.js?v=" + encodeURIComponent(version));
 });
 
 test("room entry is not blocked by an HTML and JavaScript build label mismatch", () => {
@@ -383,11 +380,9 @@ test("room creation keeps Hold'em public and joinable from the list", () => {
   assert.match(game, /if \(id === "alk_terr" && !ENABLE_ALK_TERRITORY\) return false/);
   assert.match(game, /if \(id === "relay" && !ENABLE_RELAY\) return false/);
   assert.match(game, /function canEnterGame\(id\)[\s\S]*id !== "catchmind" \|\| ENABLE_CATCHMIND_ROOMS/);
-  assert.doesNotMatch(game, /if \(id === "territory"[^\n]+return false/);
   assert.match(game, /function canCreateGame\(id\)[\s\S]*if \(!canEnterGame\(id\)\) return false[\s\S]*def\.createAdminOnly && !me\.isAdmin/);
   assert.match(game, /visibleGameIds\(createIds\)\.filter\(canSelectGame\)/);
   assert.match(game, /function canSelectGame\(id\)[\s\S]*def && def\.solo \? !!gameController\(id\) : canCreateGame\(id\)/);
-  assert.match(catalog, /territory:\s*\{[\s\S]*createAdminOnly:\s*false/);
   assert.match(catalog, /holdem:\s*\{[\s\S]*createAdminOnly:\s*false[\s\S]*discoverable:\s*true/);
   assert.match(catalog, /holdem_tournament:\s*\{[\s\S]*createAdminOnly:\s*false[\s\S]*discoverable:\s*true/);
   assert.match(catalog, /holdem_turbo:\s*\{[\s\S]*createAdminOnly:\s*false[\s\S]*discoverable:\s*true/);
@@ -418,8 +413,7 @@ test("room creation keeps Hold'em public and joinable from the list", () => {
   assert.match(styles, /\.create-name-input\s*\{[^}]*background:\s*#03131a/);
   assert.doesNotMatch(game, /create-game-desc|var desc = id ===/);
   assert.doesNotMatch(index, /<div class="setting-title">게임 선택<\/div>/);
-  assert.match(game, /\["omok", "alk", "territory", "relay", "catchmind", "holdem"\]/);
-  assert.match(game, /var catchIndex = createIds\.indexOf\("catchmind"\);[\s\S]*var territoryIndex = createIds\.indexOf\("territory"\);[\s\S]*createIds\[catchIndex\] = "territory";[\s\S]*createIds\[territoryIndex\] = "catchmind";/);
+  assert.match(game, /\["omok", "alk", "catchmind", "relay", "holdem"\]/);
   assert.match(styles, /assets\/lobby-toys\.webp/);
   assert.match(styles, /food-hunt\/snacks-3\.webp/);
   assert.doesNotMatch(index + game + styles, /assets\/create-room-icons/);
@@ -433,58 +427,10 @@ test("room creation keeps Hold'em public and joinable from the list", () => {
     "assets/game-icon-alkkagi.svg",
     "assets/game-icon-catchmind.svg",
     "assets/game-icon-relay.svg",
-    "assets/game-icon-territory.svg",
     "assets/alkkagi-mode-normal.svg",
     "assets/alkkagi-mode-territory.svg"
   ].forEach((asset) => assert.equal(fs.existsSync(path.join(root, asset)), true));
   assert.ok(fs.statSync(path.join(root, "assets/lobby-toys.webp")).size < 200000, "the whole menu sprite should stay lightweight");
-});
-
-test("Territory Rush is wired as a public non-ranked controller game", () => {
-  const catalog = fs.readFileSync(path.join(root, "game-catalog.js"), "utf8");
-
-  assert.match(catalog, /territory:\s*\{[\s\S]*family:\s*"territory"[\s\S]*rankable:\s*false[\s\S]*createAdminOnly:\s*false[\s\S]*maxRoomMembers:\s*10[\s\S]*maxPlayers:\s*8[\s\S]*controller:\s*"TerritoryRush"/);
-  assert.match(catalog, /territory:\s*\{[\s\S]*name:\s*"땅따먹기"[\s\S]*rankName:\s*"땅따먹기"/);
-  assert.match(index, /id="territorygame"/);
-  assert.match(index, /id="territory-board"/);
-  assert.match(index, /id="territory-minimap"/);
-  assert.match(index, /id="territory-lobby"/);
-  assert.match(index, /id="territory-finished"/);
-  assert.match(index, /id="territory-chat-overlay"/);
-  assert.match(index, /id="territory-chat-row"[\s\S]*id="territory-chat-input"/);
-  assert.match(catalog, /territory:\s*\{[\s\S]*chatInputId:\s*"territory-chat-input"[\s\S]*chatOverlayId:\s*"territory-chat-overlay"/);
-  assert.match(index, /\{ src: "territory-rush\.js" \}/);
-  assert.match(territoryRush, /window\.TerritoryRush\s*=/);
-  assert.match(game, /function roomHasSpace\(roomId, game, notify\)[\s\S]*Number\(room\.count\)[\s\S]*방이 가득 찼어요/);
-  assert.match(game, /if \(!roomHasSpace\(roomId, game, true\)\) return false/);
-  assert.match(game, /var limit = roomMemberLimit\(r.game\);[\s\S]*limit \? "\/" \+ limit : ""\) \+ "명"/);
-  assert.equal(fs.existsSync(path.join(root, "assets", "territory-rush-bgm.mp3")), true);
-  assert.ok(fs.statSync(path.join(root, "assets", "territory-rush-bgm.mp3")).size > 1000000);
-  assert.match(territoryRush, /GAME_BGM_SRC = "assets\/territory-rush-bgm\.mp3"/);
-  assert.match(territoryRush, /DEATH_SFX_SRC = "assets\/catchmind-countdown\.wav"/);
-  assert.match(territoryRush, /function syncRemoteDeathCues\(previous, next\)/);
-  assert.match(game, /function expireAway\(nick\)[\s\S]*ctrl\.onPresence\(displayRoster\.slice\(\), \{ expiredNick: nick \}\)/);
-  assert.match(styles, /\.game-screen\.territory-screen/);
-  assert.match(styles, /#territory-board/);
-  assert.match(styles, /\.territory-panel\s*\{[\s\S]*inset:\s*0;[\s\S]*width:\s*100%;[\s\S]*height:\s*100%;[\s\S]*border-radius:\s*0;/);
-  assert.match(styles, /\.territory-panel-content\s*\{[^}]*flex:\s*0 0 auto;[^}]*margin:\s*auto 0;/);
-  assert.doesNotMatch(index, /territory-lobby-art|territory-kicker|영역 넓히기/);
-  assert.doesNotMatch(index, /id="territory-(?:event|risk)"/);
-  assert.doesNotMatch(territoryRush, /function announce\(|territory-event|territory-risk/);
-  assert.match(styles, /\.territory-time\s*\{[^}]*right:\s*max\(8px, env\(safe-area-inset-right\)\);[^}]*height:\s*34px;[^}]*border:\s*1px solid var\(--territory-ui-line\);[^}]*border-radius:\s*8px;[^}]*background:\s*var\(--territory-ui-bg\);[^}]*box-shadow:\s*0 4px 14px rgba\(0,0,0,\.2\);/);
-  assert.match(styles, /\.territory-minimap-shell\s*\{[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*box-shadow:\s*none;/);
-  assert.match(styles, /#territory-minimap\s*\{[^}]*border-radius:\s*0;[^}]*background:\s*transparent;[^}]*opacity:\s*\.68;/);
-  assert.match(styles, /\.territory-utility\s*\{[^}]*grid-template-columns:\s*repeat\(3, auto\)/);
-  assert.match(styles, /\.territory-scoreboard\s*\{[^}]*background:\s*rgba\(14,42,58,\.36\);[^}]*font-size:\s*15px;/);
-  assert.match(styles, /\.territory-scoreboard\s*\{[^}]*width:\s*min\(147px, calc\(100% - 128px\)\);/);
-  assert.match(styles, /\.territory-rank-number\s*\{[^}]*font-size:\s*15px;[^}]*font-weight:\s*1000;/);
-  assert.match(styles, /\.territory-chat-row\s*\{[^}]*position:\s*absolute;[^}]*bottom:\s*max\(8px, env\(safe-area-inset-bottom\)\);/);
-  assert.match(territoryRush, /function canChat\(nick\)[\s\S]*state\.phase !== "playing"[\s\S]*has\(state\.spectators, nick\) \|\| !playerByNick\(nick\)/);
-  assert.match(styles, /@media \(max-width: 360px\)[\s\S]*\.territory-scoreboard\s*\{[^}]*width:\s*min\(143px, calc\(100% - 116px\)\);[^}]*font-size:\s*14px;/);
-  const scoreboardSource = territoryRush.match(/function renderScoreboard\(\) \{([\s\S]*?)\r?\n  \}\r?\n\r?\n  function renderFinished/)[1];
-  assert.match(scoreboardSource, /territory-rank-number/);
-  assert.doesNotMatch(scoreboardSource, /territory-dot|MASCOTS/);
-  assert.doesNotMatch(styles, /\.territory-(?:event|risk)\b/);
 });
 
 test("Relay Drawing is registered as a separate non-ranked party game", () => {

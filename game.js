@@ -118,7 +118,7 @@
   }
   function roomIsDiscoverable(id) {
     var def = gameDef(id);
-    return !(def && def.discoverable === false);
+    return !!def && def.discoverable !== false;
   }
   function lobbyViewingValue(roomId, game) {
     return roomId && !roomIsDiscoverable(game) ? "private" : roomId;
@@ -241,16 +241,6 @@
         var ctrl = activeController();
         if (nick === me.nick && ctrl && ctrl.onMessage) ctrl.onMessage(msg);
         return Promise.resolve({ ok: true, status: "local" });
-      },
-      sendHostInput: function (msg) {
-        return !!(netMode && Net.sendDirectInput && Net.sendDirectInput(msg));
-      },
-      sendHostInputWithResult: function (msg) {
-        if (netMode && Net.sendDirectInputWithResult) return Net.sendDirectInputWithResult(msg);
-        return Promise.resolve({ ok: false, status: "unavailable" });
-      },
-      syncHostInputs: function (nicks) {
-        if (netMode && Net.syncDirectInputs) Net.syncDirectInputs(nicks, me.nick, amHost);
       },
       sendChat: function (text, options) { return sendChatText(activeFamily(), text, options); },
       relayChat: function (nick, text, overlaySide) {
@@ -1994,9 +1984,6 @@
       setHostEligible: function () {},
       send: function () {},
       sendWithResult: function () { return Promise.resolve({ ok: true, status: "preview" }); },
-      sendHostInput: function () { return false; },
-      sendHostInputWithResult: function () { return Promise.resolve({ ok: false, status: "preview" }); },
-      syncHostInputs: function () {},
       sendChat: function () { toast("UI 점검 모드에서는 채팅을 보내지 않아요"); return false; },
       relayChat: function () {},
       showChat: function () {},
@@ -6050,13 +6037,7 @@
     $("lobby").querySelector(".dn-solo").hidden = !Array.from(tiles).some(function (b) { return !b.hidden; });
     var createIds = window.GameCatalog
       ? GameCatalog.order.filter(function (id) { return id !== "alk_terr"; })
-      : ["omok", "alk", "territory", "relay", "catchmind", "holdem"];
-    var catchIndex = createIds.indexOf("catchmind");
-    var territoryIndex = createIds.indexOf("territory");
-    if (catchIndex >= 0 && territoryIndex >= 0) {
-      createIds[catchIndex] = "territory";
-      createIds[territoryIndex] = "catchmind";
-    }
+      : ["omok", "alk", "catchmind", "relay", "holdem"];
     var ids = visibleGameIds(createIds).filter(canSelectGame).filter(function (id) {
       var def = gameDef(id);
       return !(def && def.solo);

@@ -72,11 +72,14 @@ async function lobby(t, offline = false) {
   return page;
 }
 
-test("seven direct choices fit on mobile, with read-only previews and one shared ranking hub", async t => {
+test("six direct choices fit on mobile, with read-only previews and one shared ranking hub", async t => {
   const page = await lobby(t);
   assert.deepEqual(await page.locator("#lobby [data-game]").evaluateAll(nodes => nodes.map(n => n.dataset.game)),
-    ["animal", "food", "omok", "alk", "territory", "catchmind", "holdem"]);
+    ["animal", "food", "omok", "alk", "catchmind", "holdem"]);
   assert.equal(await page.locator("#create-room-btn, #lobby-chat-input, #lobby-chat-log").count(), 0);
+  await page.evaluate(() => lobbyCallbacks.onMessage({
+    t: "room_open", room: { id: "retired", game: "territory", name: "이전 버전 방", count: 1, ts: Date.now() }
+  }));
   assert.ok(await page.locator("#lobby-rooms").isHidden());
   assert.equal(await page.locator("#daily-animal-status").textContent(), "내 최고 0점");
   assert.equal(await page.locator("#daily-food-status").textContent(), "1/3개 찾음");
@@ -173,7 +176,7 @@ test("room announcements expand, collapse, hide private rooms and join the selec
 test("failed daily previews leave multiplayer creation available, including the Hold'em buy-in screen", async t => {
   const page = await lobby(t, true);
   assert.ok(await page.locator("#lobby-scores").isHidden());
-  for (const game of ["omok", "alk", "territory", "catchmind", "holdem"]) {
+  for (const game of ["omok", "alk", "catchmind", "holdem"]) {
     await page.tap(".dn-game[data-game=" + game + "]");
     assert.ok(await page.locator("#create-heading .toy-" + game).isVisible());
     if (game === "holdem") {

@@ -361,47 +361,11 @@ test("queued result sends settle after subscribe and settle as cancelled on leav
   assertResult(await cancelled, false, "cancelled");
 });
 
-test("an unready direct input falls back once without a late queued send, then new input uses direct", async () => {
-  const fixture = loadNet({ autoSubscribe: false, sessionId: "direct-tab" });
-  fixture.Net.init("room-2", { nick: "민서" }, {});
-  const room = fixture.channels.find((channel) => channel.topic === "room:room-2");
-  room.status("SUBSCRIBED");
-  fixture.Net.syncDirectInputs(["민서"], "민서", false);
-  const direct = fixture.channels.find((channel) => channel.topic.startsWith("room-input:"));
-
-  const first = { t: "tr_input", seq: 10 };
-  const firstResult = await fixture.Net.sendDirectInputWithResult(first);
-  assertResult(firstResult, false, "unavailable");
-  if (!firstResult.ok) await fixture.Net.sendWithResult(first);
-  assert.equal(room.sent.length, 1);
-  assert.equal(room.sent[0].payload.seq, 10);
-  assert.equal(direct.sent.length, 0);
-
-  direct.status("SUBSCRIBED");
-  assert.equal(direct.sent.length, 0);
-
-  const secondResult = await fixture.Net.sendDirectInputWithResult({ t: "tr_input", seq: 11 });
-  assertResult(secondResult, true, "ok");
-  assert.equal(direct.sent.length, 1);
-  assert.equal(direct.sent[0].payload.seq, 11);
-  assert.equal(room.sent.length, 1);
-
-  const meta = fixture.Net.transportMetaOf(direct.sent[0].payload);
-  assert.equal(meta.sessionId, fixture.Net.clientSessionId);
-  assert.equal(meta.seq, 1);
-  assert.equal(meta.lane, "direct");
-  assert.equal(meta.roomId, "room-2");
-  assert.equal(fixture.Net.transportMetaOf({ _transport: { v: 1, seq: Infinity } }), null);
-  fixture.Net.leaveRoom();
-});
-
-test("leaving a room isolates delayed room, presence and direct-input callbacks", () => {
+test("leaving a room isolates delayed room and presence callbacks", () => {
   const fixture = loadNet();
   const received = [], presence = [], statuses = [];
   fixture.Net.init("old", { nick: "A" }, {});
-  fixture.Net.syncDirectInputs(["A", "B"], "A", true);
   const oldRoom = fixture.channels.find(c => c.topic === "room:old");
-  const oldDirect = fixture.channels.find(c => c.topic === "room-input:old:B");
   fixture.Net.init("new", { nick: "A" }, {
     onMessage: m => received.push(m), onPresence: p => presence.push(p), onStatus: s => statuses.push(s)
   });
@@ -409,8 +373,6 @@ test("leaving a room isolates delayed room, presence and direct-input callbacks"
   oldRoom.emit("broadcast", "m", { payload: { t: "state", old: true } });
   oldRoom.emit("presence", "sync");
   oldRoom.status("CLOSED");
-  oldDirect.emit("broadcast", "m", { payload: { t: "cm_draw" } });
-  oldDirect.status("CLOSED");
   assert.equal(received.length, 0);
   assert.equal(presence.length, 0);
   assert.equal(statuses.length, statusCount);
