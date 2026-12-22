@@ -316,8 +316,7 @@
 #pang-day .dash {
   display: grid;
   grid-template-columns: 1fr 1.5fr 1fr;
-  background: var(--ink);
-  color: white;
+  background: white;
   border: 2px solid var(--ink);
   border-radius: 4cqw;
   box-shadow: 2px 3px var(--ink);
@@ -335,13 +334,15 @@
   padding: 1.5cqw 0;
 }
 #pang-day .dash > div:first-child {
-  border-right: 1px dashed #ffffff59;
+  background: var(--org);
+  color: white;
+  border-right: 2px solid var(--ink);
 }
 #pang-day .dash > div:last-child {
-  border-left: 1px dashed #ffffff59;
+  background: #d9f8ed;
+  border-left: 2px solid var(--ink);
 }
 #pang-day .dash span {
-  color: #e2edf1;
   font-size: clamp(11px, 3.1cqw, 13px);
   line-height: 1.1;
   letter-spacing: -0.04em;
@@ -349,11 +350,12 @@
 }
 #pang-day .dash b {
   font:
-    900 6.7cqw/1.1 var(--poster);
+    1000 6.7cqw/1 "Arial Black",
+    system-ui,
+    sans-serif;
   letter-spacing: -0.035em;
 }
 #pang-day #pd-score {
-  color: #ffda74;
   font-size: 7.2cqw;
 }
 #pang-day .arena {
@@ -444,7 +446,6 @@
 #pang-day .fever-heading .flame {
   width: 7cqw;
 }
-#pang-day.fired .score-cell :is(span, #pd-score) { color: var(--ink); }
 #pang-day.fired .score-cell {
   background: linear-gradient(#ffe389, #ffc331);
 }
@@ -835,7 +836,7 @@
   right: 6%;
   top: 12%;
   width: 4.1cqw;
-  stroke: #9eb5c0;
+  stroke: #486476;
   fill: none;
   stroke-width: 2.4;
   stroke-linecap: round;
