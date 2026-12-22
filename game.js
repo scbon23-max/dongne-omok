@@ -1177,12 +1177,9 @@
     Object.keys(ids).forEach(function (id) {
       var el = $(id); if (el) el.textContent = total;
     });
-    var lc = $("lobby-online-count");
-    if (lc) {
-      if (lobbyMode && lobbyPresenceStale) {
-        lc.textContent = total ? "온라인 " + total + "명 · 확인 중" : "접속자 확인 중";
-      } else lc.textContent = "온라인 " + total + "명";
-    }
+    var label = "온라인 " + total + "명";
+    if (lobbyMode && lobbyPresenceStale) label = total ? label + " · 확인 중" : "접속자 확인 중";
+    document.querySelectorAll("[data-online-label]").forEach(function (el) { el.textContent = label; });
     var ln = $("lobby-online-num"); if (ln) ln.textContent = lobbyPeople().length;
   }
   function renderLobbyOnline() {
@@ -7502,7 +7499,9 @@
       else toast("앨범 갤러리를 열 수 없어요");
     });
     $("lobby-rank-btn").addEventListener("click", function () { openRank("all"); });
-    $("lobby-online-btn").addEventListener("click", function () { openModal("lobby-online-modal"); });
+    document.querySelectorAll('[aria-controls="lobby-online-modal"]').forEach(function (button) {
+      button.addEventListener("click", function () { openModal("lobby-online-modal"); });
+    });
     $("lobby-expand").addEventListener("click", function () {
       this.setAttribute("aria-expanded", String(this.getAttribute("aria-expanded") !== "true"));
       renderRoomList();

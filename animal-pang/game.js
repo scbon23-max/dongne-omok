@@ -1005,18 +1005,18 @@ window.AnimalPang = (() => {
     '<svg class="flame" viewBox="0 0 36 42" aria-hidden="true"><path d="M16 2C18 13 4 15 4 26c0 8 6 14 14 14s14-6 14-14c0-5-2-10-6-13 0 5-2 7-4 7 3-7 0-14-6-18Z" fill="#ff5528" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M17 15c0 8-8 9-8 15 0 5 4 8 9 8s9-4 9-9c0-3-1-5-3-7 0 3-2 4-3 4 1-5-1-8-4-11Z" fill="#ffda38"/><path d="M19 25c0 4-5 4-5 9 0 2 2 4 4 4 3 0 5-2 5-5s-2-6-4-8Z" fill="#fffde3"/></svg>';
   const markup = `<div id="pang-day">
 <div class="mast">
-<button class="return" type="button" aria-label="대기실로 돌아가기">‹ 대기실</button>
-<h2>동물<span>팡</span></h2>
+<button class="return" type="button" aria-label="대기실로 돌아가기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>로비</button>
+<div class="day-title"><div class="club-date">동네운동회 <span aria-hidden="true">✦</span> <time></time></div><h2>동물<span>팡</span></h2></div>
 <div class="fever-heading" aria-hidden="true">${flame}피버 타임</div>
-<div class="feedback-controls">
-<button class="sound" type="button" id="pd-vibration" aria-label="진동" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7.5" y="3" width="9" height="18" rx="2"/><path d="M11 18h2"/><path class="shake" d="M4.5 7Q2.5 12 4.5 17M19.5 7Q21.5 12 19.5 17M1.5 9Q.5 12 1.5 15M22.5 9Q23.5 12 22.5 15"/><path class="no-shake" d="M3 3l18 18"/></svg></button>
-<button class="sound" type="button" id="pd-sound" aria-label="효과음" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9H7L13 4V20L7 15H3Z"/><path id="pd-wave" d="M17 10L22 15M17 15L22 10"/></svg></button>
-</div>
+<button class="ranks" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-7h4v7m2 0V5h4v15m2 0v-10h4v10"/></svg>기록·순위</button>
 </div>
 <div class="recordbar">
   <span class="daily">오늘의 기록</span>
   <button class="restart" type="button" aria-haspopup="dialog" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v6h-6M20 10a8.5 8.5 0 1 0 .2 4"/></svg>다시하기</button>
-  <button class="ranks" type="button">기록·순위 ›</button>
+  <div class="feedback-controls">
+<button class="sound" type="button" id="pd-vibration" aria-label="진동" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7.5" y="3" width="9" height="18" rx="2"/><path d="M11 18h2"/><path class="shake" d="M4.5 7Q2.5 12 4.5 17M19.5 7Q21.5 12 19.5 17M1.5 9Q.5 12 1.5 15M22.5 9Q23.5 12 22.5 15"/><path class="no-shake" d="M3 3l18 18"/></svg></button>
+<button class="sound" type="button" id="pd-sound" aria-label="효과음" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9H7L13 4V20L7 15H3Z"/><path id="pd-wave" d="M17 10L22 15M17 15L22 10"/></svg></button>
+</div>
 </div>
 <div class="dash">
 <div><span>남은 이동</span><b id="pd-left">20</b></div>
@@ -1055,9 +1055,10 @@ window.AnimalPang = (() => {
 </div>
 <div class="bottom">
 <button class="punch" type="button" aria-pressed="false" aria-label="냥펀치 한 번, 원하는 곳을 중심으로 3칸씩 폭발"><span><svg viewBox="0 0 32 30" aria-hidden="true"><ellipse cx="5" cy="12" rx="4" ry="5" transform="rotate(-20 5 12)"/><ellipse cx="12" cy="6" rx="4" ry="5"/><ellipse cx="21" cy="6" rx="4" ry="5"/><ellipse cx="28" cy="12" rx="3.6" ry="5" transform="rotate(22 28 12)"/><path d="M5 24Q5 20 11 16C14 10 19 10 22 16Q28 20 28 24Q28 31 19 28L15 27Q5 31 5 24"/></svg><b>냥펀치</b></span></button>
-<div class="msg" role="status" aria-live="polite">밀어서 같은 동물 3마리!</div>
-<button class="tip" type="button" id="pd-hint" aria-label="힌트"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#ffd557" d="M9 17C9 14 5 14 5 9A7 7 0 1 1 19 9C19 14 15 14 15 17Z"/><path d="M10 21H14M12 16V11M10 9L12 11L14 9"/></svg></button>
-<button class="guide" type="button" aria-haspopup="dialog" aria-label="놀이 방법"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 4 3q-1 .35-1 2M12 17h.01"/></svg></button>
+<slot name="online"></slot>
+<div class="msg" role="status" aria-live="polite"></div>
+<button class="tip" type="button" id="pd-hint" aria-label="힌트"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#ffd557" d="M9 17C9 14 5 14 5 9A7 7 0 1 1 19 9C19 14 15 14 15 17Z"/><path d="M10 21H14M12 16V11M10 9L12 11L14 9"/></svg><span>힌트</span></button>
+<button class="guide" type="button" aria-haspopup="dialog" aria-label="놀이 방법"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 4 3q-1 .35-1 2M12 17h.01"/></svg><span>방법</span></button>
 </div>
 </div>
 <dialog class="restart-box" aria-labelledby="restart-title" aria-describedby="restart-note">
@@ -1257,6 +1258,9 @@ window.AnimalPang = (() => {
         typeof previous.id === "string" &&
         previous.id.length > 0 &&
         core.restore(seed, previous.moves);
+      const day = $(".club-date time");
+      day.dateTime = server.day;
+      day.textContent = Number(server.day.slice(5, 7)) + "월 " + Number(server.day.slice(8)) + "일";
       lineup = core.dailyPets(seed);
       for (const tile of tiles) delete tile.dataset.ball;
       $(".result-art").innerHTML = face(0) + face(5) + face(1);
@@ -1606,7 +1610,6 @@ window.AnimalPang = (() => {
     );
     const playCue = sound.play;
 
-    const help = "밀어서 같은 동물 3마리!";
     const tip = $(".power-tip");
     const reactionSheet = new Image();
     reactionSheet.onload = async () => {
@@ -1735,7 +1738,7 @@ window.AnimalPang = (() => {
       choose();
       paint(game.b);
       metrics();
-      msg.textContent = help;
+      msg.textContent = "";
       result();
     }
     // Positions are board coordinates, so the effects stay aligned after a viewport resize.
@@ -2309,7 +2312,7 @@ window.AnimalPang = (() => {
       if (award.created) return skills[award.created].name + " 탄생! 눌러 보세요";
       if (award.n > 1) return award.n + "콤보! +" + number(award.gain) + "점";
       if (award.stars) return "별 " + award.stars + "개가 한 칸씩 팡!";
-      return game.gold.length ? "황금칸 위에서 터뜨려요!" : help;
+      return game.gold.length ? "황금칸 위에서 터뜨려요!" : "";
     }
     function announceTurn(award, turn) {
       metrics();
@@ -2423,7 +2426,7 @@ window.AnimalPang = (() => {
       if (selected >= 0) playCue("select", { pan: (x(i) / (W - 1) - 0.5) * 0.76 });
       msg.textContent =
         selected === -1
-          ? help
+          ? ""
           : skill(game.b[i])
             ? skill(game.b[i]) === 4
               ? "옆 동물을 골라요"
@@ -2458,7 +2461,7 @@ window.AnimalPang = (() => {
       if (e.key === "Escape") {
         arm(false);
         choose();
-        msg.textContent = help;
+        msg.textContent = "";
         return;
       }
       const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -W, ArrowDown: W }[e.key];
@@ -2529,7 +2532,7 @@ window.AnimalPang = (() => {
       hideAward();
       arm(!armed);
       if (armed) playCue("arm");
-      msg.textContent = armed ? "터뜨릴 곳을 눌러요!" : help;
+      msg.textContent = armed ? "터뜨릴 곳을 눌러요!" : "";
     };
     const guide = $(".guide"),
       back = $(".lesson-back"),
@@ -2560,7 +2563,7 @@ window.AnimalPang = (() => {
       choose();
       arm(false);
       hideAward();
-      msg.textContent = help;
+      msg.textContent = "";
       const rotatingPets = server.seed >= core.petRotationStart;
       if (!lessons || lessonRotation !== rotatingPets) {
         lessonRotation = rotatingPets;

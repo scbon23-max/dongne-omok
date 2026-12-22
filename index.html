@@ -34,7 +34,7 @@
 })();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
-<meta name="app-build" content="20261222-game-room-v3">
+<meta name="app-build" content="20261222-animal-club-v1">
 <title>동네 운동회 게임방</title>
 <meta property="og:type" content="website">
 <meta property="og:title" content="동네 운동회 게임방">
@@ -95,7 +95,9 @@
 </script>
 </head>
 <body>
-<section id="animalgame" class="screen hidden" aria-label="동물팡"></section>
+<section id="animalgame" class="screen hidden" aria-label="동물팡">
+  <button slot="online" id="animal-online-btn" type="button" aria-haspopup="dialog" aria-controls="lobby-online-modal" data-online-label>접속자 확인 중</button>
+</section>
 <section id="foodgame" class="screen hidden" aria-label="간식 찾기"></section>
 <template id="food-template">
 <main tabindex="-1">
@@ -249,9 +251,9 @@
       <a class="dn-logo" href="https://dongne-suggestion-box.scbon.chatgpt.site/home" aria-label="동네운동회 메인">
         <img src="assets/dongne-logo.png" width="610" height="140" alt="동네운동회">
       </a>
-      <button id="lobby-online-btn" type="button" aria-haspopup="dialog">
+      <button id="lobby-online-btn" aria-controls="lobby-online-modal" type="button" aria-haspopup="dialog">
         <span id="lobby-conn-dot" class="conn-dot" title="연결 상태"></span>
-        <span id="lobby-online-count">온라인 0명</span>
+        <span id="lobby-online-count" data-online-label>온라인 0명</span>
       </button>
       <button id="lobby-menu-btn" type="button" aria-label="메뉴"><svg class="dn-line"><use href="#dn-menu"/></svg></button>
     </div>

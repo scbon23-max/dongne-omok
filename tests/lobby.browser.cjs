@@ -193,6 +193,48 @@ test("failed daily previews leave multiplayer creation available, including the 
   assert.equal(await page.evaluate(() => window.claim.roomName), "한 판");
 });
 
+test("Animal Pang shows live lobby attendance and opens the shared roster without leaving the board", async t => {
+  const page = await lobby(t);
+  await page.evaluate(() => {
+    const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+    SB.rpc = async () => ({ data: { day: today, today, seed: Number(today.replaceAll("-", "")),
+      people: [], mine: null, history: [], status: "unavailable" } });
+  });
+  await page.tap("#lobby [data-game=animal]");
+  const online = page.locator("#animal-online-btn");
+  const board = page.locator("#animalgame .tile");
+  const state = () => board.evaluateAll(tiles => tiles.map(tile => tile.dataset.ball));
+  await board.first().waitFor();
+  const initial = await state();
+  assert.equal(initial.length, 63);
+  const game = page.locator("#animalgame");
+  assert.match(await game.locator(".club-date time").getAttribute("datetime"), /^\d{4}-\d{2}-\d{2}$/);
+  for (const [width, height] of [[320, 568], [390, 844], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    const fits = await game.evaluate(host => {
+      const rect = selector => host.shadowRoot.querySelector(selector).getBoundingClientRect();
+      const title = rect(".day-title");
+      return rect(".return").right <= title.left && title.right <= rect(".ranks").left &&
+        rect(".bottom").bottom <= innerHeight + 1 && host.scrollWidth <= host.clientWidth;
+    });
+    assert.ok(fits, width + "×" + height);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await online.innerText(), "온라인 2명");
+  await online.tap();
+  const names = page.locator("#lobby-online-list .online-item");
+  assert.deepEqual(await names.allTextContents(), ["산들 (나)", "가을"]);
+  await page.evaluate(() => lobbyCallbacks.onPresence([{ nick: "산들" }, { nick: "보리" }, { nick: "별" }]));
+  assert.deepEqual(await names.allTextContents(), ["산들 (나)", "보리", "별"]);
+  await page.tap("#lobby-online-modal .modal-close");
+  assert.equal(await online.innerText(), "온라인 3명");
+  await page.evaluate(() => lobbyCallbacks.onStatus("TIMED_OUT"));
+  assert.equal(await online.innerText(), await page.locator("#lobby-online-count").textContent());
+  await page.evaluate(() => lobbyCallbacks.onPresence([{ nick: "산들" }]));
+  assert.equal(await online.innerText(), "온라인 1명");
+  assert.deepEqual(await state(), initial);
+});
+
 test("one hub keeps play intact, switches every leaderboard and loads the full avatar sets", async t => {
   const page = await lobby(t);
   page.setDefaultTimeout(9000);
