@@ -105,6 +105,40 @@ test("seven direct choices fit on mobile, with read-only previews and separate d
   assert.deepEqual(await page.evaluate(() => calls), [["animal_pang", "board"], ["food_hunt_standings", null]]);
 });
 
+test("the approved dark lobby palette stays the same on light and dark devices", async t => {
+  const page = await lobby(t);
+  await page.evaluate(() => {
+    ["대기중", "게임중"].forEach((status, i) => lobbyCallbacks.onMessage({
+      t: "room_open", room: { game: "omok", id: String(i), name: "테스트", count: 2, status }
+    }));
+  });
+  const paper = "rgb(255, 248, 239)", navy = "rgb(14, 42, 58)";
+  const background = "rgb(21, 46, 58)", surface = "rgb(33, 63, 80)";
+  const checks = [
+    ["#entry", background, paper],
+    ["#lobby", background, paper],
+    [".dn-list", surface, paper],
+    ["#daily-leaders", surface, paper],
+    [".dn-dock", surface, paper],
+    [".dn-ticket", paper, navy],
+    [".dn-animal", "rgb(218, 243, 233)", navy],
+    [".dn-food", "rgb(255, 228, 206)", navy],
+    ["#daily-modal .modal", background, paper],
+    ["#create-modal .modal", background, paper],
+    ["#menu-modal .modal", background, paper]
+  ];
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme });
+    const colors = await page.evaluate(selectors => selectors.map(selector => {
+      const style = getComputedStyle(document.querySelector(selector));
+      return [selector, style.backgroundColor, style.color];
+    }), checks.map(([selector]) => selector));
+    assert.deepEqual(colors, checks, colorScheme);
+    assert.deepEqual(await page.locator(".dn-room small b").evaluateAll(nodes =>
+      nodes.map(node => getComputedStyle(node).color)), ["rgb(121, 235, 205)", "rgb(255, 179, 137)"]);
+  }
+});
+
 test("room announcements expand, collapse, hide private rooms and join the selected room", async t => {
   const page = await lobby(t);
   await page.evaluate(() => {
