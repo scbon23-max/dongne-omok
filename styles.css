@@ -24,16 +24,8 @@ body {
 .screen { min-height: 100dvh; display: flex; flex-direction: column; }
 
 /* ---------- 입장 ---------- */
-.entry-screen { background: #FA6F14; height: 100dvh; align-items: center; justify-content: flex-start; padding: 0; overflow: hidden; }
-.entry-box { width: 100%; max-width: 340px; text-align: center; padding: 40px 24px 8px; flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; justify-content: center; }
-.entry-people { width: 100%; max-width: 760px; display: block; margin: 0 auto; flex: 0 0 auto; pointer-events: none; }
-.entry-logo { width: 221px; max-width: 71.4%; height: auto; margin: 27px auto 18px; display: block; }
 .field-label { display: block; text-align: left; font-size: 13px; color: var(--cream); font-weight: 700; margin-bottom: 6px; }
-.nick-input {
-  width: 100%; height: 52px; border: none; border-radius: 14px; padding: 0 16px;
-  font-size: 18px; color: var(--navy); background: #fff; margin-bottom: 12px; outline: none;
-}
-.entry-box .entry-logo,
+.entry-box .community-entry-intro,
 .entry-box .remember-row,
 .entry-box .login-msg,
 .entry-box .entry-hint { flex: 0 0 auto; }
@@ -47,19 +39,12 @@ body {
 }
 .entry-box .nick-input { display: block; line-height: normal; }
 .entry-box .btn-primary { display: block; line-height: 52px; }
-.nick-input:focus { box-shadow: 0 0 0 3px rgba(255,255,255,.5); }
-.remember-row { display: flex; align-items: center; gap: 8px; margin: 2px 2px 12px; color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; }
-.remember-row input { width: 18px; height: 18px; accent-color: var(--navy); cursor: pointer; }
 .btn-primary {
   width: 100%; height: 52px; border: none; border-radius: 14px; background: var(--navy);
   color: #fff; font-size: 17px; font-weight: 700; cursor: pointer;
 }
 .entry-box .btn-primary:disabled { opacity: .72; transform: none; cursor: default; }
 .btn-primary:active { transform: scale(.98); }
-.entry-hint { margin-top: 14px; font-size: 12.5px; line-height: 1.6; color: var(--cream); }
-.entry-hint b { color: #fff; }
-.entry-hint .hl { display: block; font-size: 15px; font-weight: 800; color: #fff; margin-bottom: 8px; }
-.login-msg { margin-top: 10px; font-size: 13px; font-weight: 700; color: #FFE08A; min-height: 18px; }
 
 /* ---------- 게임 선택 ---------- */
 .select-screen { background: var(--navy); align-items: center; justify-content: center; gap: 16px; padding: 24px; }
@@ -7630,12 +7615,6 @@ body.is-admin .feedback-user-compose { display: none; }
 }
 
 @font-face{font-family:DongnePoster;src:url('assets/CookieRun-Black.woff2') format('woff2'),url('assets/CookieRun-Black.otf') format('opentype');font-weight:900;font-style:normal;font-display:swap}
-/* Shared community branding only touches entry, lobby and room creation. */
-.community-game-shell{width:min(1080px,calc(100% - 64px));margin:auto}
-.community-game-brand{width:100%;flex-shrink:0;background:#0e2a3a;color:white;border-bottom:1px solid #39515f}
-.community-game-brand>.community-game-shell{min-height:68px;display:flex;align-items:center;justify-content:space-between;gap:20px}
-.community-game-brand img{display:block;width:132px;height:auto}
-.community-game-home{display:inline-flex;align-items:center;min-height:44px;color:#d3dfe3;font-size:12px;text-decoration:none}
 /* Use the approved dark lobby palette even when the device prefers light colors. */
 #entry, #lobby, #create-modal, #lobby-online-modal,
 #lobby:not(.hidden) ~ #menu-modal {
@@ -7647,28 +7626,113 @@ body.is-admin .feedback-user-compose { display: none; }
   --dn-edge: #071f2b;
   --dn-divider: #456171;
 }
-.entry-screen,.lobby-screen{color:var(--dn-ink);word-break:keep-all;overflow-wrap:anywhere}
-.entry-screen{height:auto;min-height:100dvh;background:var(--dn-bg);overflow:visible;padding:0 0 35px}
-.community-entry-intro{width:min(430px,calc(100% - 40px));margin:40px auto 25px;text-align:center;flex-shrink:0}
-.community-entry-intro>p:first-child{font-size:11px;font-weight:700;color:#ffb389;margin-bottom:12px;letter-spacing:.06em}
-.community-entry-intro h1{font-family:DongnePoster,'Malgun Gothic',sans-serif;font-size:43px;font-weight:900;line-height:1.2;letter-spacing:-1px;margin:0 0 14px;color:var(--dn-ink)}
-.community-entry-intro h1 span{color:#f3612a}.community-entry-intro>p:last-child{font-size:13px;color:var(--dn-muted);line-height:1.8}
-.entry-screen .entry-box{width:min(430px,calc(100% - 40px));max-width:430px;flex:none;min-height:0;overflow:visible;justify-content:flex-start;text-align:left;padding:27px;margin:0 auto;border:1.5px solid var(--dn-edge);border-radius:16px;background:var(--dn-surface);box-shadow:3px 3px 0 var(--dn-edge)}
-.community-entry-label{font-size:13px;font-weight:700;color:var(--dn-ink);margin:0 0 9px}
-.entry-screen .nick-input{font-size:16px;font-weight:400;border:1px solid #7191a1;border-radius:8px;background:var(--dn-bg);margin:0 0 18px;padding:0 13px;color:var(--dn-ink)}
-.entry-screen .nick-input::placeholder{font-size:13px;color:var(--dn-muted)}.entry-screen .nick-input:focus{outline:2px solid #f3612a;outline-offset:1px;box-shadow:none}
-.entry-screen .remember-row{color:var(--dn-ink);font-size:12px;font-weight:400;margin:0 0 20px}
-.entry-screen .entry-box .btn-primary{font-family:DongnePoster,'Malgun Gothic',sans-serif;font-size:17px;font-weight:900;background:#f3612a;color:#fff;border:1.5px solid #0e2a3a;border-radius:9px;box-shadow:3px 3px 0 #0e2a3a}
-.entry-screen .entry-hint{font-size:11px;line-height:1.8;font-weight:400;text-align:center;color:var(--dn-muted);margin-top:14px}
-.entry-screen .entry-hint b{color:var(--dn-ink);font-weight:700}.entry-screen .entry-hint .hl{font-size:12px;color:var(--dn-ink);margin-bottom:6px}.entry-screen .login-msg{color:#ffb389;font-size:12px;line-height:1.7;margin-top:10px}
+/* Entry shares the lobby wordmark and gamepad, keeping the form above the fold. */
+#entry, #lobby {
+  --poster: DongnePoster, "Malgun Gothic", sans-serif;
+  --gutter: clamp(14px, 4.75vw, 24px);
+  --page: 710px;
+  color: var(--dn-ink);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+#entry {
+  position: relative; isolation: isolate;
+  --inset: clamp(16px, 5vw, 24px);
+  --section-gap: clamp(12px, 2.3dvh, 24px);
+  background: var(--dn-bg);
+  padding-bottom: max(20px, env(safe-area-inset-bottom));
+  letter-spacing: -.03em;
+}
+.entry-home {
+  display: inline-flex; align-items: center; gap: 3px; min-height: 44px;
+  color: var(--dn-ink); font-size: 13px; font-weight: 700; text-decoration: none;
+}
+.entry-home .dn-line { width: 16px; height: 16px; transform: rotate(180deg); }
+.entry-box {
+  display: flex; flex-direction: column; flex: none;
+  width: min(440px, calc(100% - 2 * var(--gutter)));
+  margin: var(--section-gap) auto 0; padding: 0 var(--inset) var(--inset);
+  background: var(--dn-surface); border: 2px solid var(--dn-edge); border-radius: 20px;
+  box-shadow: 3px 4px 0 var(--dn-edge);
+}
+.community-entry-intro {
+  display: flex; align-items: center; justify-content: space-between;
+  margin: 0 calc(-1 * var(--inset)) var(--section-gap); padding: 0 3% 0 var(--inset);
+  height: clamp(70px, 10.4dvh, 98px); overflow: hidden;
+  border-radius: 18px 18px 0 0; border-bottom: 2px solid var(--dn-edge);
+  background: var(--orange);
+}
+.community-entry-intro h1 {
+  font: 900 clamp(23px, 7.2vw, 32px)/1.1 var(--poster);
+  letter-spacing: -.025em; color: #fff; text-shadow: 1px 2px #b041277a;
+}
+.community-entry-intro svg { width: 35%; height: 89%; overflow: visible; flex: none; }
+.community-entry-label { font-size: 14px; font-weight: 700; line-height: 1.4; margin-bottom: 7px; }
+#nick + .community-entry-label { margin-top: 14px; }
+.entry-box .nick-input {
+  width: 100%; padding: 0 14px; font: inherit; font-size: 16px; color: var(--dn-ink);
+  background: var(--dn-bg); border: 1px solid #7191a1; border-radius: 11px;
+}
+.entry-box .nick-input::placeholder { font-size: 14px; color: #aec5d1; }
+.entry-box .nick-input:focus { outline: 2px solid #ff8a5b; outline-offset: 1px; }
+.entry-box .remember-row {
+  display: flex; align-items: center; gap: 8px; min-height: 44px;
+  margin: 3px 0 8px; width: fit-content; font-size: 14px; cursor: pointer;
+}
+.entry-box .remember-row input { width: 20px; height: 20px; cursor: pointer; accent-color: var(--orange); }
+.entry-box .btn-primary {
+  position: relative; font-family: var(--poster); font-size: 19px; font-weight: 900;
+  background: var(--orange); color: white; border-radius: 12px;
+  box-shadow: 0 4px 0 var(--dn-edge); touch-action: manipulation;
+}
+.entry-box .btn-primary .dn-line { position: absolute; right: 15px; top: 15px; }
+.entry-box .btn-primary:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 2px 0 var(--dn-edge); }
+.entry-box .login-msg { font-size: 14px; font-weight: 700; line-height: 1.55; color: #ffb389; text-align: center; }
+.entry-box .login-msg:not(:empty) { margin-top: 16px; }
+.entry-hint {
+  margin-top: 20px; text-align: center;
+  font-size: 13px; line-height: 1.55; color: var(--dn-muted);
+}
+.entry-hint b { display: block; font-weight: 700; color: var(--dn-ink); }
+/* Keep the lobby mascots in spare space only, outside the login flow. */
+.entry-track { display: none; }
+@media (min-height: 680px) {
+  .entry-track {
+    display: block; position: absolute; z-index: -1; pointer-events: none;
+    inset: auto 0 0; height: min(37%, 300px); overflow: hidden;
+  }
+  .entry-track::before {
+    content: ""; position: absolute; bottom: -120px; left: 50%;
+    width: max(580px, 117vw); height: clamp(148px, 24dvh, 245px); border-radius: 50%;
+    transform: translateX(-50%) rotate(-9deg); background: var(--navy); opacity: .62;
+    box-shadow: 0 0 0 2px #436375, 0 0 0 22px var(--dn-surface), 0 0 0 24px #365a6c,
+      0 0 0 44px var(--dn-surface), 0 0 0 46px #325363, 0 0 0 66px var(--dn-surface), 0 0 0 68px #335469;
+  }
+  .entry-track .dn-pets {
+    width: min(51vw, 25dvh, 232px); height: min(25vw, 12.5dvh, 116px);
+    bottom: max(3dvh, env(safe-area-inset-bottom)); margin: 0 auto;
+  }
+  .entry-track .dn-pets svg { right: -4%; top: 15%; width: 18px; height: 18px; fill: #ffc962; }
+  .entry-track .dn-pets svg:first-child { left: -6%; top: 45%; width: 12px; height: 12px; fill: #8adfc1; }
+}
+@media (max-height: 620px) {
+  #entry { --section-gap: 10px; --inset: 15px; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+  .community-entry-intro { height: 62px; }
+  .entry-box .remember-row { margin: 0 0 4px; }
+  .entry-hint { margin-top: 14px; }
+}
+@media (max-height: 460px) {
+  #entry { --section-gap: 7px; }
+  .community-entry-intro { height: 46px; }
+  .community-entry-intro h1 { font-size: 21px; }
+  .community-entry-label { margin-bottom: 3px; }
+  #nick + .community-entry-label { margin-top: 7px; }
+}
 #create-modal .create-room-dialog{background:var(--dn-bg);color:var(--dn-ink);border:2px solid #0e2a3a;border-radius:17px;box-shadow:6px 6px 0 #0e2a3a}
 #create-modal .modal-head h2,#create-modal .create-confirm{font-family:DongnePoster,'Malgun Gothic',sans-serif;font-weight:900}
 #create-modal .modal-head h2{color:var(--dn-ink);font-size:25px}
 #create-modal .create-confirm{border:1.5px solid #0e2a3a;border-radius:9px;background:#f3612a;color:#fff;box-shadow:3px 3px 0 #0e2a3a;font-size:17px}
 .entry-screen :is(button,a):focus-visible,.lobby-screen :is(button,a):focus-visible{outline:3px solid #f3612a;outline-offset:4px}
-@media(max-width:850px){.community-game-shell{width:calc(100% - 44px)}}
-@media(max-width:540px){.community-game-shell{width:calc(100% - 36px)}.community-game-brand>.community-game-shell{min-height:62px}.community-game-brand img{width:116px}.community-game-home{font-size:11px}.community-entry-intro{margin-top:29px;margin-bottom:23px}.community-entry-intro h1{font-size:39px}.entry-screen .entry-box{padding:23px 20px;border-radius:13px}}
-@media(max-width:360px){.community-game-shell{width:calc(100% - 30px)}.community-game-brand img{width:110px}.entry-screen .entry-hint .hl{font-size:11px}}
 
 #create-modal .create-head h2{font-family:DongnePoster,'Malgun Gothic',sans-serif;color:var(--dn-ink);font-size:25px;font-weight:900}
 #create-modal .create-icon-btn{background:var(--dn-surface);border:1px solid var(--dn-divider);color:var(--dn-ink);border-radius:7px}
@@ -7676,7 +7740,6 @@ body.is-admin .feedback-user-compose { display: none; }
 #create-modal .create-name-input{background:var(--dn-surface);color:var(--dn-ink);font-size:16px;font-weight:400;border:1px solid var(--dn-muted);box-shadow:none}
 #create-modal .create-name-input:focus{outline:2px solid #f3612a;outline-offset:1px}
 #create-modal .create-name-input::placeholder { color: var(--dn-muted); }
-.entry-screen .remember-row input { accent-color: var(--orange); }
 #lobby:not(.hidden) ~ #menu-modal .modal {
   background: var(--dn-bg);
   color: var(--dn-ink);
@@ -7724,17 +7787,12 @@ header.dongne-site-header a.dongne-logo-link img.dongne-logo{display:block;flex:
 
 /* Game room home. The header and shortcuts stay in reach while the list scrolls. */
 #lobby {
-  --poster: DongnePoster, "Malgun Gothic", sans-serif;
-  --gutter: clamp(14px, 4.75vw, 24px);
-  --page: 710px;
   height: 100dvh;
   min-height: 0;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   overflow: hidden;
-  color: var(--dn-ink);
   background: var(--dn-bg);
-  word-break: keep-all;
   font-size: 14px;
   font-weight: 600;
   letter-spacing: -.035em;
@@ -7750,7 +7808,7 @@ header.dongne-site-header a.dongne-logo-link img.dongne-logo{display:block;flex:
   touch-action: manipulation;
 }
 #lobby button:active { transform: translateY(2px); }
-#lobby .dn-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.dn-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 .dn-width, .dn-hero { width: min(100%, var(--page)); margin-inline: auto; padding-inline: var(--gutter); }
 .dn-line {
   display: block; width: 22px; height: 22px; flex: none;

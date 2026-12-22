@@ -9,7 +9,7 @@ const html = fs.readFileSync(path.join(root, "index.html"), "utf8")
   .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
   .replace(/<link\b[^>]*>/gi, "");
 
-async function lobby(t, offline = false) {
+async function lobby(t, { offline = false, manualEntry = false } = {}) {
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   t.after(() => browser.close());
   const page = await browser.newPage({
@@ -30,10 +30,12 @@ async function lobby(t, offline = false) {
   await page.goto("https://offline.test/");
   await page.addStyleTag({ path: path.join(root, "styles.css") });
   await page.addStyleTag({ path: path.join(root, "rank-hub.css") });
-  await page.evaluate(offline => {
-    localStorage.setItem("omok_auth", JSON.stringify({ nick: "산들", h: "fixture" }));
+  await page.evaluate(({ offline, manualEntry }) => {
+    if (!manualEntry) localStorage.setItem("omok_auth", JSON.stringify({ nick: "산들", h: "fixture" }));
     window.OMOK_CONFIG = {};
     window.Db = {
+      login: async () => ({ ok: true, account: { is_admin: false } }),
+      hashPw: async () => "fixture",
       loginHash: async () => ({ ok: true, account: { is_admin: false } }),
       ensureAdmin: async () => {},
       claimRoomLease: async (_, lease) => {
@@ -58,10 +60,15 @@ async function lobby(t, offline = false) {
         return { data: { people } };
       }
     };
-  }, offline);
+  }, { offline, manualEntry });
   for (const file of ["renju.js", "game-catalog.js", "food-hunt/core.js", "food-hunt/game.js",
     "animal-pang/core.js", "animal-pang/game.js", "rank-hub.js", "game.js"]) {
     await page.addScriptTag({ path: path.join(root, file) });
+  }
+  if (manualEntry) {
+    await page.waitForSelector("#entry:not(.hidden)");
+    await page.evaluate(() => document.fonts.ready);
+    return page;
   }
   await page.waitForSelector("#lobby:not(.hidden)");
   await page.evaluate(() => {
@@ -71,6 +78,44 @@ async function lobby(t, offline = false) {
   await page.evaluate(() => document.fonts.ready);
   return page;
 }
+
+test("compact entry keeps the full-size login controls within reach and opens the lobby", async t => {
+  const page = await lobby(t, { manualEntry: true });
+  for (const [width, height] of [[320, 568], [375, 667], [390, 844], [428, 926], [1024, 768], [844, 390], [375, 380]]) {
+    await page.setViewportSize({ width, height });
+    const form = await page.evaluate(() => {
+      const rect = selector => document.querySelector(selector).getBoundingClientRect();
+      return {
+        firstInput: rect("#nick").top,
+        heights: ["#nick", "#pw", "#enter-btn"].map(selector => rect(selector).height),
+        end: rect("#enter-btn").bottom,
+        overflow: document.documentElement.scrollWidth > innerWidth,
+        titleHeight: rect("#entry-title").height,
+        posterWidth: document.querySelector("#entry use[href='#dn-poster']").getBBox().width,
+      };
+    });
+    const size = width + "x" + height;
+    assert.ok(form.firstInput < 235 && form.end <= height, size);
+    assert.deepEqual(form.heights, [52, 52, 52], size);
+    assert.ok(!form.overflow && form.titleHeight < 43 && form.posterWidth > 0, size);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.tap("#enter-btn");
+  assert.ok(await page.isVisible("#nick:focus"));
+  await page.fill("#nick", "산들");
+  await page.press("#nick", "Enter");
+  assert.ok(await page.isVisible("#pw:focus"));
+  await page.press("#pw", "Enter");
+  assert.match(await page.innerText("#login-msg"), /비밀번호/);
+  assert.ok(await page.isChecked("#remember-me"));
+  await page.tap(".remember-row span");
+  assert.equal(await page.isChecked("#remember-me"), false);
+  await page.fill("#pw", "fixture");
+  await page.press("#pw", "Enter");
+  await page.waitForSelector("#lobby:not(.hidden)");
+  assert.ok(await page.isHidden("#entry"));
+  assert.equal(await page.evaluate(() => localStorage.getItem("omok_auth")), null);
+});
 
 test("six direct choices fit on mobile, with read-only previews and one shared ranking hub", async t => {
   const page = await lobby(t);
@@ -174,7 +219,7 @@ test("room announcements expand, collapse, hide private rooms and join the selec
 });
 
 test("failed daily previews leave multiplayer creation available, including the Hold'em buy-in screen", async t => {
-  const page = await lobby(t, true);
+  const page = await lobby(t, { offline: true });
   assert.ok(await page.locator("#lobby-scores").isHidden());
   for (const game of ["omok", "alk", "catchmind", "holdem"]) {
     await page.tap(".dn-game[data-game=" + game + "]");
@@ -258,13 +303,14 @@ test("one hub keeps play intact, switches every leaderboard and loads the full a
     window.actions = [];
     SB.rpc = async (name,args) => {
       actions.push([name,args.p_action,args.p_cell,args.p_send]);
-      const today = "2026-12-22";
+      // First rotating lineup. Earlier days only use the six original animals.
+      const today = "2026-12-23";
       if (name === "food_hunt_daily") return {data:{
         nickname:"산들",day:today,done:false,opened:[],history:[{day:"2026-12-21",score:6}],
         stats:{count:1,best:6,avg:6}
       }};
       const people = members.map((nickname,i) => ({nickname,tries:i+4,place:i+1,best:24000-200*i}));
-      return {data:{people,day:args.p_day || today,today,first:"2026-12-20",seed:20261222,
+      return {data:{people,day:args.p_day || today,today,first:"2026-12-20",seed:Number(today.replaceAll("-", "")),
         history:[],mine:people[0],status:"ready"}};
     };
   });

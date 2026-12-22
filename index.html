@@ -34,7 +34,7 @@
 })();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
-<meta name="app-build" content="20261222-holdem-original-v1">
+<meta name="app-build" content="20261222-game-entry-v1">
 <title>동네 운동회 게임방</title>
 <meta property="og:type" content="website">
 <meta property="og:title" content="동네 운동회 게임방">
@@ -183,28 +183,8 @@
 </dialog>
 </template>
 
-<!-- 입장 화면 -->
-<section id="entry" class="screen entry-screen">
-<header class="community-game-brand dongne-site-header"><div class="community-game-shell dongne-header-inner"><a class="dongne-logo-link" href="https://dongne-suggestion-box.scbon.chatgpt.site/home" aria-label="동네운동회 메인"><img class="dongne-logo" src="assets/dongne-logo.png" width="610" height="140" alt="동네운동회"></a><a class="community-game-home" href="https://dongne-suggestion-box.scbon.chatgpt.site/home">← 메인으로</a></div></header>
-<div class="community-entry-intro"><p>우리끼리 모여 노는 곳</p><h1>동네운동회<br><span>게임방</span></h1><p>오늘도 같이 한 판 해요!</p></div>
-  <div class="entry-box">
-<label class="community-entry-label" for="nick">닉네임</label>
-    <input id="nick" class="nick-input" type="text" maxlength="12" placeholder="동네운동회 닉네임" autocomplete="off">
-    <label class="community-entry-label" for="pw">비밀번호</label>
-    <input id="pw" class="nick-input" type="password" maxlength="20" placeholder="비밀번호" autocomplete="off">
-    <label class="remember-row"><input id="remember-me" type="checkbox" checked><span>로그인 유지</span></label>
-    <button id="enter-btn" class="btn-primary">입장하기</button>
-    <div id="login-msg" class="login-msg"></div>
-    <p class="entry-hint">
-      <b class="hl">동네운동회 모임 닉네임과 똑같이 쓰세요.</b>
-      처음이면 닉네임+비번으로 <b>가입</b>, 다음부턴 같은 걸로 로그인.
-    </p>
-  </div>
-</section>
-
-<!-- 로비 -->
-<section id="lobby" class="screen lobby-screen hidden" aria-label="동네운동회 게임방">
-  <svg class="dn-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<!-- 입장 화면과 로비에서 함께 쓰는 아이콘 -->
+  <svg class="dn-defs" width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <symbol id="dn-trophy" viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0V3ZM6 5H2c0 5 1.7 6.8 5 7m11-7h4q0 6.4-5 7m-5 3v4m-5 2h10"/><path d="M12 6v4m-2-2h4" stroke-width="1.6"/></symbol>
       <symbol id="dn-gallery" viewBox="0 0 24 24"><rect x="5" y="3" width="16" height="16" rx="2.5"/><path d="M2 7v12a3 3 0 0 0 3 3h11m-11-7 4-4 3.5 3 4-5 4.5 5M10 7.6h.2" /></symbol>
@@ -249,6 +229,47 @@
       </symbol>
     </defs>
   </svg>
+
+<!-- 입장 화면 -->
+<section id="entry" class="screen entry-screen" aria-labelledby="entry-title">
+  <header class="dn-head">
+    <div class="dn-width">
+      <a class="dn-logo" href="https://dongne-suggestion-box.scbon.chatgpt.site/home" aria-label="동네운동회 메인">
+        <img src="assets/dongne-logo.png" width="610" height="140" alt="동네운동회">
+      </a>
+      <a class="entry-home" href="https://dongne-suggestion-box.scbon.chatgpt.site/home">
+        <svg class="dn-line" aria-hidden="true"><use href="#dn-next"/></svg>메인으로
+      </a>
+    </div>
+  </header>
+  <div class="entry-box">
+    <div class="community-entry-intro">
+      <h1 id="entry-title">우리들의 게임방</h1>
+      <svg viewBox="0 0 225 168" aria-hidden="true"><use href="#dn-poster"/></svg>
+    </div>
+    <label class="community-entry-label" for="nick">닉네임</label>
+    <input id="nick" class="nick-input" type="text" maxlength="12" placeholder="모임에서 쓰는 닉네임" autocomplete="off" enterkeyhint="next">
+    <label class="community-entry-label" for="pw">비밀번호</label>
+    <input id="pw" class="nick-input" type="password" maxlength="20" placeholder="비밀번호를 입력하세요" autocomplete="off" enterkeyhint="go">
+    <label class="remember-row"><input id="remember-me" type="checkbox" checked><span>로그인 유지</span></label>
+    <button id="enter-btn" class="btn-primary">입장하기<svg class="dn-line" aria-hidden="true"><use href="#dn-next"/></svg></button>
+    <div id="login-msg" class="login-msg" role="status" aria-live="polite"></div>
+    <p class="entry-hint">
+      <b>처음 오셨나요?</b>
+      모임 닉네임과 비밀번호로 바로 가입돼요.
+    </p>
+  </div>
+  <div class="entry-track" aria-hidden="true">
+    <div class="dn-pets">
+      <svg><use href="#dn-star"/></svg>
+      <i class="dn-bunny"></i><i class="dn-frog"></i><i class="dn-cat"></i>
+      <svg><use href="#dn-star"/></svg>
+    </div>
+  </div>
+</section>
+
+<!-- 로비 -->
+<section id="lobby" class="screen lobby-screen hidden" aria-label="동네운동회 게임방">
   <header class="dn-head">
     <div class="dn-width">
       <a class="dn-logo" href="https://dongne-suggestion-box.scbon.chatgpt.site/home" aria-label="동네운동회 메인">
