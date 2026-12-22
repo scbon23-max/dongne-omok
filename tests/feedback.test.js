@@ -132,13 +132,14 @@ test("feedback completion notifications include the original request for the req
 });
 
 test("the lobby exposes feedback composition while the admin gets an expandable inbox", () => {
-  assert.match(indexSource, /class="lobby-page-title">운동 끝나고, 한 판\?<\/h1>/);
+  assert.match(indexSource, /<h1>운동 끝나고<br>한 판 어때\?<\/h1>/);
   assert.doesNotMatch(indexSource, /오류·이상이 생기면/);
   assert.match(indexSource, /id="lobby-feedback-btn"/);
   assert.match(indexSource, /class="lobby-feedback-icon" aria-hidden="true">💬<\/span>/);
   assert.match(indexSource, /id="lobby-feedback-label"/);
   assert.match(indexSource, /id="feedback-badge" class="feedback-badge admin-only hidden"/);
-  assert.ok(indexSource.indexOf('id="lobby-feedback-btn"') > indexSource.indexOf('id="lobby-chat-input"'));
+  assert.match(indexSource, /id="menu-main"[\s\S]*?id="lobby-feedback-btn"/);
+  assert.doesNotMatch(indexSource, /id="lobby-chat-input"/);
   assert.match(indexSource, /id="feedback-title"/);
   assert.match(indexSource, /id="feedback-body"/);
   assert.match(indexSource, /id="feedback-send-btn"/);
@@ -165,6 +166,6 @@ test("the lobby exposes feedback composition while the admin gets an expandable 
   assert.match(gameSource, /\$\("lobby-feedback-btn"\)\.addEventListener\("click", openFeedbackModal\)/);
   assert.match(gameSource, /\$\("feedback-send-btn"\)\.addEventListener\("click", submitFeedbackForm\)/);
   assert.match(stylesSource, /body\.is-admin \.feedback-user-compose \{ display: none; \}/);
-  assert.match(stylesSource, /\.lobby-bottom \.chat-log \{ height: 101px;/);
+  assert.doesNotMatch(indexSource, /id="lobby-chat-log"/);
   assert.match(stylesSource, /\.lobby-feedback-btn \{[\s\S]*?background: var\(--teal\);/);
 });

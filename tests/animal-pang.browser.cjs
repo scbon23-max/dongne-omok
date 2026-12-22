@@ -186,20 +186,23 @@ test("Menu visibility, account sessions, ranked results and one-click sharing", 
       "game.js",
     ])
       await page.addScriptTag({ path: path.join(base, file) });
-    const menu = async () => page.evaluate(() => document.querySelector("#create-room-btn").click());
+    const menu = () => page.locator("#lobby").waitFor({ state: "visible" });
     await menu();
-    assert.equal(await page.locator("#create-game [data-game=animal]").count(), 1);
-    assert.equal(await page.locator("#create-game [data-game=food]").count(), 1);
+    assert.equal(await page.locator("#lobby [data-game=animal]").count(), 1);
+    assert.equal(await page.locator("#lobby [data-game=food]").count(), 1);
     assert.equal(calls.length, 0);
     const lobbyLoopPaused = () => page.locator("#silence-el").evaluate((el) => el.paused);
-    const wasPaused = await lobbyLoopPaused();
+    // A returning member can tap a game as their very first gesture. Also exercise
+    // the case where a previous lobby gesture has already unlocked the media loop.
+    if (!admin) {
+      await page.tap("#lobby-online-btn");
+      await page.tap("#lobby-online-modal .modal-close");
+    }
+    const wasPaused = !admin && await lobbyLoopPaused();
     const field = page.locator("#animalgame"),
       tiles = field.locator(".tile");
     const launch = async () => {
-      await page.evaluate(() => {
-        document.querySelector("#create-game [data-game=animal]").click();
-        document.querySelector("#create-confirm").click();
-      });
+      await page.tap("#lobby [data-game=animal]");
       await tiles.first().waitFor({ state: "visible" });
     };
     await launch();

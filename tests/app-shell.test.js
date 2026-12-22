@@ -408,40 +408,26 @@ test("room creation keeps Hold'em public and joinable from the list", () => {
   assert.match(game, /holdemCreateGameId\(createHoldemMode, createHoldemSpeed\)/);
   assert.match(styles, /\.create-room-dialog\s*\{[^}]*radial-gradient\(ellipse at 50% -12%, rgba\(139,255,215,\.18\)/);
   assert.match(styles, /\.create-room-dialog\s*\{[^}]*repeating-linear-gradient\(115deg/);
-  assert.match(styles, /\.create-game-list\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
-  assert.match(styles, /\.create-game-option\s*\{[^}]*flex-direction:\s*column/);
-  assert.match(styles, /\.create-game-icon\s*\{[^}]*width:\s*78px[\s\S]*height:\s*78px/);
-  assert.match(styles, /\.create-game-option\.active\s*\{[^}]*background:\s*transparent/);
-  assert.match(styles, /\.create-game-option::before\s*\{[^}]*display:\s*none/);
-  assert.doesNotMatch(styles, /\.create-game-option\.active::before\s*\{/);
-  assert.match(styles, /\.create-game-icon\s*\{[^}]*border:\s*2px solid rgba\(202,239,230,0\)/);
-  assert.match(styles, /\.create-game-option\.active \.create-game-icon\s*\{[^}]*border-color:\s*rgba\(126,255,227,\.86\)[\s\S]*filter:\s*brightness\(1\.08\) saturate\(1\.06\)/);
-  assert.match(styles, /\.create-game-option\s*\{[^}]*border:\s*0/);
+  assert.match(styles, /\.dn-games\s*\{[^}]*grid-template-columns: repeat\(5, minmax\(0, 1fr\)\)/);
+  assert.match(index, /id="lobby-games"/);
+  assert.doesNotMatch(index, /id="create-room-btn"|id="create-game"|id="lobby-chat-input"|id="lobby-chat-log"/);
+  assert.match(game, /if \(def && def\.solo\) return startSoloGame\(id\)/);
+  assert.match(game, /lobbyToy\(id\) \+ esc\(gameName\(id\)\)/);
   assert.match(styles, /\.create-name-input\s*\{[^}]*background:\s*#03131a/);
   assert.doesNotMatch(game, /create-game-desc|var desc = id ===/);
   assert.doesNotMatch(index, /<div class="setting-title">게임 선택<\/div>/);
   assert.match(game, /\["omok", "alk", "territory", "relay", "catchmind", "holdem"\]/);
   assert.match(game, /var catchIndex = createIds\.indexOf\("catchmind"\);[\s\S]*var territoryIndex = createIds\.indexOf\("territory"\);[\s\S]*createIds\[catchIndex\] = "territory";[\s\S]*createIds\[territoryIndex\] = "catchmind";/);
-  assert.match(game, /assets\/create-room-icons\/omok\.webp[\s\S]*assets\/create-room-icons\/alk\.webp[\s\S]*assets\/create-room-icons\/catchmind\.webp[\s\S]*assets\/create-room-icons\/holdem\.webp[\s\S]*assets\/create-room-icons\/territory\.webp/);
-  assert.match(index, /assets\/create-room-icons\/omok\.webp[\s\S]*rel = "preload"[\s\S]*image\.type = "image\/webp"/);
-  assert.match(game, /class="' \+ iconClass \+ '"/);
-  assert.doesNotMatch(styles, /\.create-game-option\[data-game="territory"\]\.active\s*\{[^}]*rgba/);
-  assert.doesNotMatch(styles, /\.create-game-option\[data-game="holdem"\]\.active\s*\{[^}]*rgba/);
-  assert.match(styles, /\.create-game-icon\.holdem\s*\{[\s\S]*overflow:\s*hidden/);
-  assert.match(styles, /\.create-game-icon\.holdem\s*\{[\s\S]*object-fit:\s*cover/);
-  assert.doesNotMatch(styles, /\.create-game-icon\.holdem\s*\{[^}]*border:/);
-  assert.doesNotMatch(styles, /\.create-game-icon\.holdem::before/);
+  assert.match(styles, /assets\/lobby-toys\.webp/);
+  assert.match(styles, /food-hunt\/snacks-3\.webp/);
+  assert.doesNotMatch(index + game + styles, /assets\/create-room-icons/);
   assert.match(styles, /\.create-mode-card\s*\{[^}]*border:\s*0/);
   assert.match(styles, /\.create-name-input\s*\{[^}]*border:\s*0/);
   assert.match(styles, /#create-modal \.create-room-dialog\s*\{[^}]*border:2px solid #0e2a3a/);
   assert.doesNotMatch(index, /알까기-일반|알까기-점령전/);
 
   [
-    "assets/create-room-icons/omok.webp",
-    "assets/create-room-icons/alk.webp",
-    "assets/create-room-icons/catchmind.webp",
-    "assets/create-room-icons/territory.webp",
-    "assets/create-room-icons/holdem.webp",
+    "assets/lobby-toys.webp",
     "assets/game-icon-alkkagi.svg",
     "assets/game-icon-catchmind.svg",
     "assets/game-icon-relay.svg",
@@ -449,15 +435,7 @@ test("room creation keeps Hold'em public and joinable from the list", () => {
     "assets/alkkagi-mode-normal.svg",
     "assets/alkkagi-mode-territory.svg"
   ].forEach((asset) => assert.equal(fs.existsSync(path.join(root, asset)), true));
-  [
-    "assets/create-room-icons/omok.webp",
-    "assets/create-room-icons/alk.webp",
-    "assets/create-room-icons/catchmind.webp",
-    "assets/create-room-icons/territory.webp",
-    "assets/create-room-icons/holdem.webp"
-  ].forEach((asset) => {
-    assert.ok(fs.statSync(path.join(root, asset)).size < 40000, `${asset} should stay lightweight`);
-  });
+  assert.ok(fs.statSync(path.join(root, "assets/lobby-toys.webp")).size < 200000, "the whole menu sprite should stay lightweight");
 });
 
 test("Territory Rush is wired as a public non-ranked controller game", () => {
@@ -477,7 +455,7 @@ test("Territory Rush is wired as a public non-ranked controller game", () => {
   assert.match(territoryRush, /window\.TerritoryRush\s*=/);
   assert.match(game, /function roomHasSpace\(roomId, game, notify\)[\s\S]*Number\(room\.count\)[\s\S]*방이 가득 찼어요/);
   assert.match(game, /if \(!roomHasSpace\(roomId, game, true\)\) return false/);
-  assert.match(game, /roomCount \+ "\/" \+ roomLimit \+ "명"/);
+  assert.match(game, /var limit = roomMemberLimit\(r.game\);[\s\S]*limit \? "\/" \+ limit : ""\) \+ "명"/);
   assert.equal(fs.existsSync(path.join(root, "assets", "territory-rush-bgm.mp3")), true);
   assert.ok(fs.statSync(path.join(root, "assets", "territory-rush-bgm.mp3")).size > 1000000);
   assert.match(territoryRush, /GAME_BGM_SRC = "assets\/territory-rush-bgm\.mp3"/);
@@ -613,7 +591,7 @@ test("Relay Drawing is paused publicly while its UI preview remains restricted t
   assert.match(index, /id="relay-preview-toolbar"/);
   assert.match(index, /id="relay-preview-menu-btn" class="menu-item admin-only"/);
   assert.match(index, /class="menu-item hidden" data-rules="relay"/);
-  assert.match(index, /id="lobby-relay-gallery-btn" class="hdr-btn hidden"/);
+  assert.match(index, /id="lobby-relay-gallery-btn" class="hidden"/);
   assert.match(index, /data-relay-preview-viewport="desktop"/);
   assert.match(index, /data-relay-preview-viewport="mobile"/);
   assert.match(game, /var relayPreviewPhases = \["waiting", "prompt", "drawing", "caption", "result"\]/);
@@ -723,7 +701,7 @@ test("CatchMind exposes a self-only reward menu and board-frame picker", () => {
   assert.doesNotMatch(showFrame, /catchSelectedBoardFrameId\s*=/);
 });
 
-test("snack hunt belongs to the game picker only and cannot create a shared room", () => {
+test("snack hunt launches from the lobby and cannot create a shared room", () => {
   const context = { window: {} };
   vm.runInNewContext(gameCatalog, context);
   const catalog = context.window.GameCatalog;
@@ -742,7 +720,8 @@ test("snack hunt belongs to the game picker only and cannot create a shared room
   assert.equal(typeof context.window[def.controller].enter, "function");
   assert.equal(typeof context.window[def.controller].rules, "function");
   assert.match(game, /return !\(def && def\.solo\) && canSeeGame\(id\)/);
-  assert.match(game, /if \(def && def\.solo\) return startSoloGame\(createGame\)/);
+  assert.match(index, /class="dn-tile dn-food"[^>]*data-game="food"/);
+  assert.match(game, /if \(def && def\.solo\) return startSoloGame\(id\)/);
   assert.doesNotMatch(index + game + core + controller, /snack-invite|open-daily-food|foodRequested|play=food-hunt|shareURL|window\.parent\.document/);
   assert.equal(fs.existsSync(path.join(root, "food-hunt", "index.html")), false);
 });

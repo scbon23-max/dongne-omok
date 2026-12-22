@@ -689,7 +689,8 @@
     function leaveSolo() {
       screen.classList.add("hidden");
       $("lobby").classList.remove("hidden");
-      $("create-room-btn").focus();
+      refreshDailyBoards();
+      $("lobby").querySelector('[data-game="' + id + '"]').focus({ preventScroll: true });
     }
     if (id === "animal") {
       var player = me.nick;
@@ -730,6 +731,107 @@
       leave: leaveSolo
     });
   }
+  // Both lobby previews read existing standings only. Opening the lobby never creates a run.
+  var dailyBoards = {}, dailyTab = "animal", dailyRequest = 0, dailyTimer, dailyFetchedAt = 0;
+  var dailyGames = ["animal", "food"];
+  function dailyScore(id, person) {
+    return id === "animal" ? person.best.toLocaleString("ko-KR") + "점" : person.tries + "번";
+  }
+  function renderDailyBoards() {
+    var rows = [];
+    dailyGames.forEach(function (id) {
+      var board = dailyBoards[id];
+      var status = id === "animal" ? "최고 점수에 도전" : "하루 한 판";
+      if (board) {
+        var mine = board.find(function (p) { return p.nickname === me.nick; });
+        if (!mine) status = "오늘 첫 도전";
+        else if (id === "animal") status = mine.place ? "내 최고 " + dailyScore(id, mine) : "도전 중";
+        else status = mine.place ? dailyScore(id, mine) + " 만에 성공" : mine.found + "/3개 찾음";
+        var top = board.filter(function (p) { return p.place === 1; });
+        if (top.length) {
+          var more = top.length > 1 ? " 외 " + (top.length - 1) + "명" : "";
+          rows.push('<button class="dn-top" data-daily="' + id + '">'
+            + '<i aria-hidden="true" class="' + (id === "animal" ? 'dn-cat' : 'dn-donut') + '"></i>'
+            + '<strong><em>' + gameName(id) + (more ? " 공동" : " ") + '1위</em>' + esc(top[0].nickname) + more
+            + '</strong><b>' + dailyScore(id, top[0]) + '</b><svg class="dn-line"><use href="#dn-next"/></svg></button>');
+        }
+      }
+      $("daily-" + id + "-status").textContent = status;
+    });
+    $("daily-leaders").innerHTML = rows.join("");
+    $("lobby-scores").hidden = rows.length === 0;
+    if (!$("daily-modal").classList.contains("hidden")) renderDailyList();
+  }
+  function renderDailyList() {
+    $("daily-tabs").querySelectorAll("button").forEach(function (button) {
+      button.setAttribute("aria-pressed", String(button.dataset.daily === dailyTab));
+    });
+    var board = dailyBoards[dailyTab];
+    var finished = (board || []).filter(function (p) { return p.place; });
+    if (!finished.length) {
+      $("daily-rows").textContent = board ? "오늘 첫 기록에 도전해 보세요!" :
+        board === null ? "기록을 불러오지 못했어요." : "순위를 불러오는 중…";
+      return;
+    }
+    $("daily-rows").innerHTML = finished.map(function (p) {
+      return '<div class="dn-result' + (p.nickname === me.nick ? ' mine' : '') + '"><b>' + Number(p.place)
+        + '위</b><span>' + esc(p.nickname) + '</span><strong>' + dailyScore(dailyTab, p) + '</strong></div>';
+    }).join("");
+  }
+  function refreshDailyBoards() {
+    if (!window.SB || !SB.rpc || !sessionAuthHash || !me.nick || $("lobby").classList.contains("hidden")) return;
+    var seq = ++dailyRequest;
+    var player = me.nick;
+    dailyFetchedAt = Date.now();
+    clearTimeout(dailyTimer);
+    var untilMidnight = 86400000 - (dailyFetchedAt + 9 * 3600000) % 86400000;
+    dailyTimer = setTimeout(function () {
+      dailyBoards = {};
+      renderDailyBoards();
+      refreshDailyBoards();
+    }, untilMidnight + 300);
+    dailyGames.forEach(async function (id) {
+      if (!canSeeGame(id) || !canSelectGame(id)) return;
+      var params = { p_nick: player, p_hash: sessionAuthHash };
+      var controller = new AbortController();
+      var timer = setTimeout(function () { controller.abort(); }, 8000);
+      var board = null;
+      try {
+        if (id === "animal") params.p_action = "board";
+        var request = SB.rpc(id === "animal" ? "animal_pang" : "food_hunt_standings", params);
+        var result = await (request.abortSignal ? request.abortSignal(controller.signal) : request);
+        if (!result.error && result.data && Array.isArray(result.data.people)) board = result.data.people;
+      } catch (e) {
+        // A missing preview must not block launching either game.
+      } finally {
+        clearTimeout(timer);
+      }
+      if (seq !== dailyRequest || player !== me.nick) return;
+      dailyBoards[id] = board;
+      renderDailyBoards();
+    });
+  }
+  function bindDailyBoards() {
+    function openDaily(id) {
+      dailyTab = id;
+      openModal("daily-modal");
+      renderDailyList();
+      if (Date.now() - dailyFetchedAt > 15000 || dailyBoards[id] === null) refreshDailyBoards();
+    }
+    $("daily-more").addEventListener("click", function () {
+      var first = $("daily-leaders").querySelector("[data-daily]");
+      if (first) openDaily(first.dataset.daily);
+    });
+    ["daily-leaders", "daily-tabs"].forEach(function (id) {
+      $(id).addEventListener("click", function (event) {
+        var button = event.target.closest("[data-daily]");
+        if (button) openDaily(button.dataset.daily);
+      });
+    });
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden && Date.now() - dailyFetchedAt > 30000) refreshDailyBoards();
+    });
+  }
   function showLobby() {
     if (window.Db && Db.retryGameResults) Db.retryGameResults(me.nick, onGameResultStatus);
     $("entry").classList.add("hidden");
@@ -737,6 +839,8 @@
     $("lobby").classList.remove("hidden");
     document.body.classList.toggle("is-admin", me.isAdmin);
     updateLobbyChromeWarning();
+    renderLobbyGames();
+    refreshDailyBoards();
     prepareCatchPersonalState();
     if ($("lobby-feedback-label")) {
       $("lobby-feedback-label").textContent = me.isAdmin ? "버그·의견 접수함" : "버그·좋은 의견 보내기";
@@ -1083,7 +1187,7 @@
     renderLobbyOnline();
     renderPresenceMonitor();
   }
-  function onLobbyReady() { Net.sendLobby({ t: "lobby_hello", nick: me.nick }); loadLobbyChat(); refreshScores(); restoreOwnedRoomLease(); }
+  function onLobbyReady() { Net.sendLobby({ t: "lobby_hello", nick: me.nick }); refreshScores(); restoreOwnedRoomLease(); }
   function onLobbyPresence(list, options) {
     if (options && options.event && options.event !== "sync") return;
     var next = list || [];
@@ -1135,7 +1239,6 @@
   }
   function onLobbyMessage(msg) {
     if (!msg || !msg.t) return;
-    if (msg.t === "chat") { if (msg.nick !== me.nick) addLobbyChat(msg.nick, msg.text); return; }
     if (msg.t === "scores") {
       scheduleScoresRefresh(msg.game);
       if (!$("rank-modal").classList.contains("hidden") && $("rank-detail").classList.contains("hidden")
@@ -1222,32 +1325,25 @@
           (roomFilter === "all" || r.game === roomFilter);
       })
       .sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); });
-    if (!list.length) { box.innerHTML = '<div class="room-empty">아직 열린 방이 없어요. 방을 만들어 보세요!</div>'; return; }
-    box.innerHTML = list.map(function (r) {
-      var gname = gameName(r.game);
-      var roomLimit = roomMemberLimit(r.game);
-      var roomCount = Math.max(0, Number(r.count) || 0);
-      var roomCountText = roomLimit ? roomCount + "/" + roomLimit + "명" : roomCount + "명";
+    var expand = $("lobby-expand");
+    $("lobby-rooms").hidden = !list.length;
+    $("lobby-room-count").textContent = list.length;
+    expand.hidden = list.length <= 2;
+    if (expand.hidden) expand.setAttribute("aria-expanded", "false");
+    var expanded = expand.getAttribute("aria-expanded") === "true";
+    expand.textContent = expanded ? "접기" : "모두 보기";
+    box.innerHTML = list.slice(0, expanded ? list.length : 2).map(function (r) {
+      var limit = roomMemberLimit(r.game);
+      var count = Math.max(0, Number(r.count) || 0) + (limit ? "/" + limit : "") + "명";
+      var busy = r.status === "게임중";
       var seats = [roomSeatName(r.black, r), roomSeatName(r.white, r)].filter(Boolean);
-      var who = r.summary ? esc(r.summary) : (seats.length ? seats.map(esc).join(" vs ") : "빈 자리");
-      var playing = r.status === "게임중";
-      var act = playing ? "관전" : "입장";
-      var icon = ({ omok: 'omok', alk: 'alk', alk_terr: 'territory', territory: 'territory', catchmind: 'catchmind', relay: 'catchmind', holdem: 'holdem', holdem_ring: 'holdem', holdem_tournament: 'holdem', holdem_turbo: 'holdem' })[r.game] || 'omok';
-      return '<div class="room-card" data-id="' + esc(r.id) + '">'
-        + '<img class="community-room-icon" src="assets/create-room-icons/' + icon + '.webp" alt="" width="64" height="64" loading="lazy">'
-        + '<div class="room-info">'
-        + '<div class="room-title"><span class="room-badge ' + r.game + '">' + gname + '</span>'
-        + '<span class="room-name">' + esc(r.name || "방") + '</span></div>'
-        + '<div class="room-meta"><span class="room-status ' + (playing ? "playing" : "waiting") + '">' + esc(r.status) + '</span>'
-        + '<span class="room-dot">·</span><span class="room-who">' + who + '</span>'
-        + '<span class="room-dot">·</span><span class="room-cnt">' + roomCountText + '</span></div>'
-        + '</div>'
-        + '<button class="room-enter">' + act + '</button></div>';
+      var info = r.summary || seats.join(" vs ") || r.host || "";
+      return '<button type="button" class="dn-room" data-id="' + esc(r.id) + '">'
+        + lobbyToy(r.game) + '<span class="dn-title"><strong>' + esc(r.name || "방") + '</strong>'
+        + '<small>' + esc(gameName(r.game)) + ' · ' + count + ' · <b class="' + (busy ? 'busy' : '') + '">'
+        + (busy ? "게임 중" : "대기 중") + '</b>' + (info ? ' · ' + esc(info) : '') + '</small></span>'
+        + '<span class="dn-join' + (busy ? ' dn-watch' : '') + '">' + (busy ? "관전" : "입장") + '</span></button>';
     }).join("");
-    var cards = box.querySelectorAll(".room-card");
-    for (var i = 0; i < cards.length; i++) cards[i].addEventListener("click", function () {
-      var r = rooms[this.getAttribute("data-id")]; if (r) enterRoom(r.id, r.game, r.name);
-    });
     renderRoomStrip();
   }
   function renderRoomStrip() {
@@ -1542,6 +1638,7 @@
         hideGameScreens();
         $("lobby").classList.remove("hidden");
         renderRoomList();
+        if (Date.now() - dailyFetchedAt > 30000) refreshDailyBoards();
       }, netMode ? 120 : 0);
     }, delay);
   }
@@ -2558,26 +2655,6 @@
       });
       log.scrollTop = log.scrollHeight;
     });
-  }
-  function loadLobbyChat() {
-    if (!window.Db) return;
-    var log = $("lobby-chat-log"); if (!log) return;
-    Db.getChatHistory(roomName(), 200).then(function (msgs) {
-      log.innerHTML = "";
-      msgs.forEach(function (m) { log.appendChild(makeChatLine(m.nick, m.text)); });
-      log.scrollTop = log.scrollHeight;
-    });
-  }
-  function addLobbyChat(who, text) {
-    var log = $("lobby-chat-log"); if (!log) return;
-    log.appendChild(makeChatLine(who, text)); log.scrollTop = log.scrollHeight;
-  }
-  function sendLobbyChat() {
-    var inp = $("lobby-chat-input"); if (!inp) return;
-    var v = inp.value.trim().slice(0, 80); if (!v) return;
-    if (lobbyMode) { Net.sendLobby({ t: "chat", nick: me.nick, text: v }); if (window.Db) Db.addChatMsg(roomName(), me.nick, v); }
-    addLobbyChat(me.nick, v);
-    inp.value = "";
   }
   function resetRoomChat() {
     chatLoadGeneration += 1;
@@ -4346,6 +4423,7 @@
     badge.setAttribute("aria-label", "미완료 접수 " + count + "건");
     badge.classList.toggle("hidden", count < 1);
     button.classList.toggle("has-new", count > 0);
+    if ($("lobby-menu-btn")) $("lobby-menu-btn").classList.toggle("has-new", count > 0);
   }
   async function refreshFeedbackBadge() {
     var seq = ++feedbackBadgeSeq;
@@ -4444,6 +4522,7 @@
     }
   }
   function openFeedbackModal() {
+    $("menu-modal").classList.add("hidden");
     if ($("feedback-status")) {
       $("feedback-status").textContent = "";
       $("feedback-status").classList.remove("error");
@@ -6149,9 +6228,18 @@
     renderCatchPersonalRewards();
     loadCatchPersonalProfile(false).then(renderCatchPersonalRewards);
   }
-  function renderCreateGameOptions(selected) {
-    var box = $("create-game"); if (!box) return selected || "omok";
-    if (selected === "alk_terr") selected = "alk";
+  function lobbyToy(id) {
+    var family = gameFamily(id);
+    if (family === "relay") family = "catchmind";
+    return '<i aria-hidden="true" class="dn-toy toy-' + esc(family) + '"></i>';
+  }
+  function renderLobbyGames() {
+    var tiles = $("lobby").querySelectorAll(".dn-tile");
+    tiles.forEach(function (button) {
+      var id = button.dataset.game;
+      button.hidden = !canSeeGame(id) || !canSelectGame(id);
+    });
+    $("lobby").querySelector(".dn-solo").hidden = !Array.from(tiles).some(function (b) { return !b.hidden; });
     var createIds = window.GameCatalog
       ? GameCatalog.order.filter(function (id) { return id !== "alk_terr"; })
       : ["omok", "alk", "territory", "relay", "catchmind", "holdem"];
@@ -6161,31 +6249,15 @@
       createIds[catchIndex] = "territory";
       createIds[territoryIndex] = "catchmind";
     }
-    var ids = visibleGameIds(createIds).filter(canSelectGame);
-    if (ids.indexOf(selected) < 0) selected = ids[0] || "omok";
-    var def = gameDef(selected), solo = !!(def && def.solo);
-    $("create-name-group").classList.toggle("hidden", solo);
-    $("create-solo-note").classList.toggle("hidden", !solo);
-    $("create-solo-note").textContent = selected === "animal"
-      ? "매일 같은 판에서 무제한 도전 · 오늘의 최고점으로 순위를 겨뤄요."
-      : "혼자 하루 한 판 · 시간제한 없이 이어서 할 수 있어요.";
-    $("create-confirm").textContent = solo ? "시작하기" : "방 만들기";
-    box.innerHTML = ids.map(function (id) {
-      var label = gameName(id);
-      var iconSrc = id === "omok" ? "assets/create-room-icons/omok.webp"
-        : id === "alk" ? "assets/create-room-icons/alk.webp"
-        : id === "catchmind" ? "assets/create-room-icons/catchmind.webp"
-        : id === "holdem" ? "assets/create-room-icons/holdem.webp"
-        : id === "relay" ? "assets/game-icon-relay.svg"
-        : "assets/create-room-icons/territory.webp";
-      var iconClass = "create-game-icon" + (id === "holdem" ? " holdem" : "");
-      var icon = '<img class="' + iconClass + '" src="' + localAssetUrl(iconSrc) + '" alt="" width="78" height="78" decoding="async">';
-      if (id === "food") icon = '<span class="create-game-icon mystery-icon" aria-hidden="true">?</span>';
-      if (id === "animal") icon = '<span class="create-game-icon animal-icon" aria-hidden="true"></span>';
-      return '<button class="create-game-option' + (id === selected ? ' active' : '') + '" data-game="' + esc(id) + '" type="button" aria-pressed="' + (id === selected ? 'true' : 'false') + '">'
-        + icon + '<span class="create-game-name">' + esc(label) + '</span></button>';
+    var ids = visibleGameIds(createIds).filter(canSelectGame).filter(function (id) {
+      var def = gameDef(id);
+      return !(def && def.solo);
+    });
+    $("lobby-games").innerHTML = ids.map(function (id) {
+      var label = id === "holdem" ? "홀덤" : gameName(id);
+      return '<button class="dn-game" type="button" data-game="' + id + '">'
+        + lobbyToy(id) + '<span>' + esc(label) + '</span></button>';
     }).join("");
-    return selected;
   }
   function showCreateRoomStep(step) {
     if (step === "alk-mode" && !ENABLE_ALK_TERRITORY) step = "game";
@@ -7799,31 +7871,40 @@
       else toast("앨범 갤러리를 열 수 없어요");
     });
     $("lobby-rank-btn").addEventListener("click", function () { openRank("all"); });
-    $("lobby-chat-input").addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.isComposing) sendLobbyChat(); });
-    $("create-room-btn").addEventListener("click", function () {
-      createGame = renderCreateGameOptions(createGame);
-      createAlkMode = renderCreateAlkMode(createAlkMode);
-      restoreHoldemCreateSelection();
-      createHoldemSpeed = "normal";
-      createHoldemMode = "ring";
-      createHoldemMode = renderCreateHoldemMode(createHoldemMode, createHoldemSpeed);
-      showCreateRoomStep("game");
-      openModal("create-modal");
+    $("lobby-online-btn").addEventListener("click", function () { openModal("lobby-online-modal"); });
+    $("lobby-expand").addEventListener("click", function () {
+      this.setAttribute("aria-expanded", String(this.getAttribute("aria-expanded") !== "true"));
+      renderRoomList();
     });
+    $("room-list").addEventListener("click", function (event) {
+      var button = event.target.closest(".dn-room");
+      var room = button && rooms[button.dataset.id];
+      if (room) enterRoom(room.id, room.game, room.name);
+    });
+    bindDailyBoards();
     if (window.FoodHunt && $("foodgame")) FoodHunt.prepare($("foodgame"), localAssetUrl);
-    var createGame = renderCreateGameOptions("omok");
+    var createGame = null;
     var createAlkMode = renderCreateAlkMode("alk");
     restoreHoldemCreateSelection();
     var createHoldemSpeed = "normal";
     var createHoldemMode = renderCreateHoldemMode("ring", createHoldemSpeed);
-    $("create-game").addEventListener("click", function (event) {
-      var option = event.target.closest(".create-game-option");
-      if (!option || !this.contains(option)) return;
-      createGame = renderCreateGameOptions(option.getAttribute("data-game"));
+    $("lobby").addEventListener("click", function (event) {
+      var button = event.target.closest("button[data-game]");
+      if (!button || button.hidden || this.classList.contains("hidden")) return;
+      var id = button.dataset.game;
+      if (!canSeeGame(id) || !canSelectGame(id)) return;
+      var def = gameDef(id);
+      if (def && def.solo) return startSoloGame(id);
+      createGame = id;
+      $("create-heading").innerHTML = lobbyToy(id) + esc(gameName(id)) + " 방 만들기";
+      $("create-name").value = "";
+      $("create-name").placeholder = me.nick + "님의 방";
+      $("create-confirm").textContent = id === "holdem" || (id === "alk" && ENABLE_ALK_TERRITORY) ? "다음" : "방 만들기";
+      showCreateRoomStep("game");
+      openModal("create-modal");
     });
     $("create-confirm").addEventListener("click", function () {
-      var def = gameDef(createGame);
-      if (def && def.solo) return startSoloGame(createGame);
+      if (!createGame || !canCreateGame(createGame)) return;
       var nm = $("create-name").value;
       if (createGame === "alk" && ENABLE_ALK_TERRITORY) {
         if ($("create-room-summary-name")) $("create-room-summary-name").textContent = nm.trim() || (me.nick + "님의 방");

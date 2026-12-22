@@ -34,11 +34,11 @@
 })();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
-<meta name="app-build" content="20261221-animal-pang-v24">
+<meta name="app-build" content="20261222-game-lobby-v1">
 <title>동네 운동회 게임방</title>
 <meta property="og:type" content="website">
 <meta property="og:title" content="동네 운동회 게임방">
-<meta property="og:description" content="닉네임 넣고 바로 한 판! 오목·알까기·캐치마인드·이어그리기·땅따먹기·8인 텍사스 홀덤·간식 찾기">
+<meta property="og:description" content="닉네임 넣고 바로 한 판! 오목·알까기·캐치마인드·땅따먹기·8인 텍사스 홀덤·동물팡·간식 찾기">
 <meta property="og:image" content="https://scbon23-max.github.io/dongne-omok/assets/og-games-thumbnail.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -86,20 +86,6 @@
   style.onerror = function () { refresh(); };
   document.head.appendChild(style);
 
-  [
-    "assets/create-room-icons/omok.webp",
-    "assets/create-room-icons/alk.webp",
-    "assets/create-room-icons/territory.webp",
-    "assets/create-room-icons/catchmind.webp",
-    "assets/create-room-icons/holdem.webp"
-  ].forEach(function (path) {
-    var image = document.createElement("link");
-    image.rel = "preload";
-    image.as = "image";
-    image.type = "image/webp";
-    image.href = assetUrl(path);
-    document.head.appendChild(image);
-  });
 })();
 </script>
 </head>
@@ -228,9 +214,109 @@
 </section>
 
 <!-- 로비 -->
-<section id="lobby" class="screen lobby-screen hidden">
-<header class="community-game-brand dongne-site-header"><div class="community-game-shell dongne-header-inner"><a class="dongne-logo-link" href="https://dongne-suggestion-box.scbon.chatgpt.site/home" aria-label="동네운동회 메인"><img class="dongne-logo" src="assets/dongne-logo.png" width="610" height="140" alt="동네운동회"></a><a class="community-game-home" href="https://dongne-suggestion-box.scbon.chatgpt.site/home">← 메인으로</a></div></header>
-<section class="community-lobby-welcome"><div class="community-game-shell"><div><p class="community-game-eyebrow">동네운동회 게임방</p><h1 class="lobby-page-title">운동 끝나고, 한 판?</h1><p>함께 놀 방을 고르거나 새로운 방을 만들어 보세요.</p></div><button id="create-room-btn" class="btn-primary lobby-create">+ 방 만들기</button></div></section>
+<section id="lobby" class="screen lobby-screen hidden" aria-label="동네운동회 게임방">
+  <svg class="dn-defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <symbol id="dn-trophy" viewBox="0 0 24 24"><path d="M6 3h12v6a6 6 0 0 1-12 0V3ZM6 5H2c0 5 1.7 6.8 5 7m11-7h4q0 6.4-5 7m-5 3v4m-5 2h10"/><path d="M12 6v4m-2-2h4" stroke-width="1.6"/></symbol>
+      <symbol id="dn-gallery" viewBox="0 0 24 24"><rect x="5" y="3" width="16" height="16" rx="2.5"/><path d="M2 7v12a3 3 0 0 0 3 3h11m-11-7 4-4 3.5 3 4-5 4.5 5M10 7.6h.2" /></symbol>
+      <symbol id="dn-menu" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></symbol>
+      <symbol id="dn-close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+      <symbol id="dn-arrow" viewBox="0 0 24 24"><path d="M5 19 19 5M7 5h12v12"/></symbol>
+      <symbol id="dn-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+      <symbol id="dn-star" viewBox="0 0 26 26"><path d="M13 0c1.5 8 5 11.5 13 13-8 1.5-11.5 5-13 13-1.5-8-5-11.5-13-13C8 11.5 11.5 8 13 0Z"/></symbol>
+      <pattern id="dn-dots" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(20)"><circle cx="1.2" cy="1.2" r=".87" fill="#0e2a3a"/></pattern>
+      <symbol id="dn-poster" viewBox="0 0 225 168">
+        <g stroke="#0e2a3a" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M108 72C140 39 81 35 102 14S156 37 189-14" stroke-width="4" fill="none"/>
+          <g transform="translate(53 35) rotate(-16)" stroke-width="3">
+            <path d="M-22-9 0-19 22-10v25L0 24l-22-11Z" fill="#fff9ed"/>
+            <path d="M0 1 22-10v25L0 24Z" fill="#ffd9bb"/><path d="M-22-9 0 1" fill="none"/>
+            <g fill="#0e2a3a" stroke="none">
+              <ellipse cy="-9" rx="4.6" ry="2.7"/>
+              <ellipse cx="-15" cy="0" rx="2.6" ry="3"/><ellipse cx="-7" cy="13" rx="2.6" ry="3"/>
+              <ellipse cx="6" cy="6" rx="2.4" ry="3"/><ellipse cx="16" cy="1" rx="2.4" ry="3"/>
+              <ellipse cx="6" cy="15" rx="2.4" ry="3"/><ellipse cx="16" cy="10" rx="2.4" ry="3"/>
+            </g>
+          </g>
+          <path d="M26 73 9 65m14 17L2 80m24 12-15 5m164-59 6-13m4 18 15-13m-9 21 16-3" stroke-width="3.4" fill="none"/>
+          <g transform="translate(113 94) rotate(-16)" stroke-width="3.8">
+            <rect x="-56" y="-42" width="28" height="15" rx="6" fill="#0e2a3a"/>
+            <rect x="28" y="-42" width="28" height="15" rx="6" fill="#0e2a3a"/>
+            <path d="M-50-29Q-42-32-29-30H31Q60-34 67-1L79 37C85 61 62 71 45 52L26 32H-25L-47 52C-64 69-86 60-80 36L-68-5Q-64-24-50-29Z" fill="#0e2a3a"/>
+            <path d="M-49-36Q-42-39-30-36H31Q60-40 66-9L78 30C84 55 62 63 46 45L26 24H-25L-46 45C-64 62-85 53-79 30L-67-11Q-63-31-49-36Z" fill="#fffaf2"/>
+            <path d="M-73 42Q-63 45-55 36L-34 16H32l22 22q11 9 20-1-7 23-25 9L27 23h-53l-23 23q-16 13-24-4Z" stroke="none" fill="url(#dn-dots)"/>
+            <path d="M-52-14h11v-11h12v11h11V-2h-11V9h-12V-2h-11Z" fill="#0e2a3a" stroke-width="2.5"/>
+            <path d="M-37-21h4m-15 11h6" stroke="#708895" stroke-width="2.4"/>
+            <g fill="#f3612a" stroke-width="3.3">
+              <circle cx="32" cy="-1" r="9"/><circle cx="50" cy="-16" r="9"/>
+            </g>
+            <path d="M28-3q0-2 3-2m15-13q1-2 3-2" fill="none" stroke="#fff8ef" stroke-width="2"/>
+            <path d="M-8 8h5m7 0h5" stroke-width="4.5"/>
+            <path d="M-6-22h12" stroke-width="3.5" stroke="#f3612a"/>
+          </g>
+          <path d="M87 142l10 9m76-16 10 8m-2-14 14 4" fill="none" stroke-width="3"/>
+        </g>
+        <g fill="#fffdf8"><use href="#dn-star" x="7" y="112" width="18" height="18"/><use href="#dn-star" x="194" y="76" width="24" height="24"/><use href="#dn-star" x="72" y="2" width="12" height="12"/><use href="#dn-star" x="126" y="135" width="19" height="19"/></g>
+      </symbol>
+    </defs>
+  </svg>
+  <header class="dn-head">
+    <div class="dn-width">
+      <a class="dn-logo" href="https://dongne-suggestion-box.scbon.chatgpt.site/home" aria-label="동네운동회 메인">
+        <img src="assets/dongne-logo.png" width="610" height="140" alt="동네운동회">
+      </a>
+      <button id="lobby-online-btn" type="button" aria-haspopup="dialog">
+        <span id="lobby-conn-dot" class="conn-dot" title="연결 상태"></span>
+        <span id="lobby-online-count">온라인 0명</span>
+      </button>
+      <button id="lobby-menu-btn" type="button" aria-label="메뉴"><svg class="dn-line"><use href="#dn-menu"/></svg></button>
+    </div>
+  </header>
+  <div class="dn-scroll">
+    <div class="dn-banner">
+      <div class="dn-hero">
+        <div class="dn-copy"><span class="dn-ticket"><svg><use href="#dn-star"/></svg>우리들의 게임방</span>
+          <h1>운동 끝나고<br>한 판 어때?</h1>
+        </div>
+        <svg class="dn-art" viewBox="0 0 225 168" aria-hidden="true"><use href="#dn-poster"/></svg>
+      </div>
+    </div>
+    <main class="dn-body dn-width">
+      <section id="lobby-rooms" hidden aria-labelledby="community-rooms-title">
+        <div class="dn-between">
+          <h2 id="community-rooms-title">지금 열린 방 <span class="dn-count" id="lobby-room-count"></span></h2>
+          <button class="dn-more" id="lobby-expand" aria-controls="room-list" aria-expanded="false" hidden>모두 보기</button>
+        </div>
+        <div id="room-list" class="dn-list"></div>
+      </section>
+      <section class="dn-solo">
+        <h2>오늘의 도전</h2>
+        <div class="dn-tiles">
+          <button class="dn-tile dn-animal" type="button" data-game="animal">
+            <strong>동물팡</strong>
+            <span id="daily-animal-status">최고 점수에 도전</span>
+            <svg class="dn-line"><use href="#dn-arrow"/></svg>
+            <div class="dn-pets" aria-hidden="true"><i class="dn-bunny"></i><i class="dn-frog"></i><i class="dn-cat"></i><svg><use href="#dn-star"/></svg></div>
+          </button>
+          <button class="dn-tile dn-food" type="button" data-game="food">
+            <strong>간식 찾기</strong>
+            <span id="daily-food-status">하루 한 판</span>
+            <svg class="dn-line"><use href="#dn-arrow"/></svg>
+            <div class="dn-snack" aria-hidden="true"><i class="dn-macaron"></i><i class="dn-ice"></i><i class="dn-donut"></i></div>
+          </button>
+        </div>
+      </section>
+      <section class="dn-together">
+        <h2>같이 하는 게임</h2>
+        <div class="dn-games" id="lobby-games"></div>
+      </section>
+      <section id="lobby-scores" hidden>
+        <div class="dn-between">
+          <h2>오늘의 순위</h2>
+          <button id="daily-more" class="dn-more">더보기<svg class="dn-line"><use href="#dn-next"/></svg></button>
+        </div>
+        <div id="daily-leaders" class="dn-list"></div>
+      </section>
   <aside id="lobby-chrome-warning" class="lobby-chrome-warning hidden" aria-live="polite">
     <strong>⚠ Chrome 브라우저 권장</strong>
     <p>현재 브라우저에서는 게임 화면, 사운드, 채팅 입력, 버튼 위치가 불안정할 수 있습니다.<br>원활한 플레이를 위해 반드시 Chrome 브라우저에서 접속해 주세요.</p>
@@ -239,39 +325,33 @@
       <button id="lobby-copy-link" type="button">현재 링크 복사</button>
     </div>
   </aside>
-<div class="community-game-shell community-lobby-main">
-  <header class="game-header lobby-headbar">
-    <div class="online-info">
-      <span id="lobby-conn-dot" class="conn-dot" title="연결 상태"></span>
-      <span id="lobby-online-count">온라인 0명</span>
-    </div>
-    <div class="hdr-right">
-      <button id="lobby-relay-gallery-btn" class="hdr-btn hidden" type="button" aria-label="이어그리기 앨범">앨범</button>
-      <button id="lobby-catch-gallery-btn" class="hdr-btn" type="button" aria-label="캐치마인드 갤러리">갤러리</button>
-      <button id="lobby-rank-btn" class="hdr-btn">🏅 전체랭킹</button>
-      <button id="lobby-menu-btn" class="hdr-btn menu-dots">⋯</button>
-    </div>
-  </header>
-<div class="community-lobby-columns"><section class="community-room-section" aria-labelledby="community-rooms-title"><h2 id="community-rooms-title">함께하는 게임</h2><div id="room-list" class="room-list lobby-roomlist"></div></section>
-  <div class="bottom-row lobby-bottom">
-    <div class="chat-panel"><h2 class="community-chat-heading">우리끼리 수다</h2>
-      <div class="chat-log" id="lobby-chat-log"></div>
-      <div class="chat-input-row">
-        <input id="lobby-chat-input" class="chat-input" type="text" placeholder="전체 채팅…" autocomplete="off">
-      </div>
-      <button id="lobby-feedback-btn" class="lobby-feedback-btn" type="button">
-        <span class="lobby-feedback-icon" aria-hidden="true">💬</span>
-        <span id="lobby-feedback-label">버그·좋은 의견 보내기</span>
-        <span id="feedback-badge" class="feedback-badge admin-only hidden" aria-label="미완료 접수 0건">0</span>
-      </button>
-    </div>
-    <div class="online-panel"><h2 class="community-chat-heading">함께 접속 중</h2>
-      <div class="online-list" id="lobby-online-list"></div>
-    </div>
+    </main>
   </div>
+  <nav class="dn-dock" aria-label="바로가기">
+    <div class="dn-width">
+      <button id="lobby-rank-btn"><svg class="dn-line"><use href="#dn-trophy"/></svg>랭킹</button>
+      <button id="lobby-catch-gallery-btn" type="button" aria-label="캐치마인드 갤러리"><svg class="dn-line"><use href="#dn-gallery"/></svg>갤러리</button>
+      <button id="lobby-relay-gallery-btn" class="hidden" type="button" aria-label="이어그리기 앨범">앨범</button>
+    </div>
+  </nav>
+</section>
 
-
-</div></div></section>
+<div id="lobby-online-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="함께 접속 중">
+  <div class="modal">
+    <div class="modal-head"><h2>함께 접속 중</h2><button class="modal-close" data-close aria-label="닫기">✕</button></div>
+    <div class="modal-body online-list" id="lobby-online-list"></div>
+  </div>
+</div>
+<div id="daily-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-label="오늘의 순위">
+  <div class="modal">
+    <div class="modal-head"><h2><i class="dn-toy toy-cup" aria-hidden="true"></i>오늘의 순위</h2><button class="modal-close" data-close aria-label="닫기">✕</button></div>
+    <div id="daily-tabs">
+      <button data-daily="animal" type="button">동물팡</button>
+      <button data-daily="food" type="button">간식 찾기</button>
+    </div>
+    <div id="daily-rows" class="modal-body" aria-live="polite"></div>
+  </div>
+</div>
 
 <!-- 게임 화면 -->
 <section id="game" class="screen game-screen hidden">
@@ -1366,19 +1446,15 @@
   <div class="modal create-room-dialog">
     <div id="create-game-step">
       <div class="create-head">
-        <h2>방 만들기</h2>
+        <h2 id="create-heading"></h2>
         <button class="create-icon-btn modal-close" data-close aria-label="닫기">✕</button>
       </div>
       <div class="modal-body">
-        <div class="setting-group create-game-group">
-          <div class="create-game-list" id="create-game"></div>
-        </div>
         <div class="setting-group create-name-group" id="create-name-group">
           <label class="setting-title" for="create-name">방 이름</label>
           <input id="create-name" class="create-name-input" type="text" maxlength="16" placeholder="예: 구나의 방" autocomplete="off">
         </div>
       </div>
-      <p id="create-solo-note" class="hidden">혼자 하루 한 판 · 시간제한 없이 이어서 할 수 있어요.</p>
       <button id="create-confirm" class="btn-primary create-confirm">방 만들기</button>
     </div>
 
@@ -1546,6 +1622,11 @@
   <div class="modal">
     <div class="modal-head"><h2 id="menu-title">메뉴</h2><button class="modal-close" data-close>✕</button></div>
     <div class="modal-body menu-body" id="menu-main">
+      <button id="lobby-feedback-btn" class="lobby-feedback-btn" type="button">
+        <span class="lobby-feedback-icon" aria-hidden="true">💬</span>
+        <span id="lobby-feedback-label">버그·좋은 의견 보내기</span>
+        <span id="feedback-badge" class="feedback-badge admin-only hidden" aria-label="미완료 접수 0건">0</span>
+      </button>
       <button id="menu-rules-btn" class="menu-item">📖 규칙</button>
       <button id="menu-sound-btn" class="menu-item">🔊 소리 켜짐</button>
       <div class="menu-nick-color">

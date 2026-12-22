@@ -14,8 +14,8 @@ const catchmind = fs.readFileSync(path.join(root, "catchmind.js"), "utf8");
 const migration = fs.readFileSync(path.join(root, "supabase", "migrations", "202607180001_catchmind_gallery.sql"), "utf8");
 const edgeFunction = fs.readFileSync(path.join(root, "supabase", "functions", "catchmind-gallery", "index.ts"), "utf8");
 
-test("the main lobby opens CatchMind gallery before ranking", () => {
-  assert.match(index, /id="lobby-catch-gallery-btn"[\s\S]*?id="lobby-rank-btn"[\s\S]*?id="lobby-menu-btn"/);
+test("the main lobby opens CatchMind gallery beside ranking", () => {
+  assert.match(index, /<nav class="dn-dock"[\s\S]*?id="lobby-rank-btn"[\s\S]*?id="lobby-catch-gallery-btn"/);
   assert.match(index, /id="catch-gallery-btn"[\s\S]*?id="catch-role-btn"/);
   assert.doesNotMatch(index, /id="catch-rank-btn"/);
   assert.match(game, /lobby-catch-gallery-btn[\s\S]{0,300}CatchMind\.openGallery\(controllerApi\(\)\)/);

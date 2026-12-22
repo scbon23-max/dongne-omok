@@ -394,6 +394,7 @@ test("one click survives immediate tab close, including a slow cross-origin pref
     };
     window.SB = {
       rpc: async (name) => {
+        if (name === "food_hunt_standings") return { data: { people: [] } };
         if (name !== "food_hunt_daily") throw Error("unexpected RPC");
         return {
           data: {
@@ -411,9 +412,7 @@ test("one click survives immediate tab close, including a slow cross-origin pref
   for (const file of ["renju.js", "game-catalog.js", ...scripts, "game.js"])
     await page.addScriptTag({ path: path.join(dir, file) });
   await page.evaluate(() => {
-    document.querySelector("#create-room-btn").click();
-    document.querySelector('#create-game [data-game="food"]').click();
-    document.querySelector("#create-confirm").click();
+    document.querySelector('#lobby [data-game="food"]').click();
   });
   await page.waitForFunction(
     () => !document.querySelector("#foodgame").shadowRoot.getElementById("result").hidden

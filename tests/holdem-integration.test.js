@@ -44,8 +44,8 @@ test("Hold'em is an available eight-player controller game", () => {
   assert.match(game, /visibleGameIds\(createIds\)\.filter\(canSelectGame\)/);
   assert.match(game, /def && def\.createAdminOnly && !me\.isAdmin/);
   assert.doesNotMatch(game, /createAdminOnly && !isGunaAdmin\(\)/);
-  assert.match(game, /id === "holdem" \? "assets\/create-room-icons\/holdem\.webp"/);
-  assert.match(game, /var iconClass = "create-game-icon" \+ \(id === "holdem" \? " holdem" : ""\)/);
+  assert.match(game, /id === "holdem" \? "홀덤" : gameName\(id\)/);
+  assert.match(styles, /\.toy-holdem\s*\{[^}]*background-position/);
 });
 
 test("Hold'em room creation shows assets, hides tournaments, and requires a ring buy-in selection", () => {
@@ -129,8 +129,8 @@ test("Hold'em room creation shows assets, hides tournaments, and requires a ring
   assert.doesNotMatch(game, /speed === "turbo" \? "holdem_turbo" : "holdem_tournament"/);
   assert.match(game, /createRoom\([\s\S]*holdemCreateGameId\(createHoldemMode, createHoldemSpeed\)[\s\S]*buyIn: selectedBuyIn/);
   assert.match(db, /async function getHoldemWallet\(auth\)/);
-  assert.match(styles, /\.room-badge\.holdem_ring/);
-  assert.match(styles, /\.room-badge\.holdem_tournament/);
+  assert.match(game, /lobbyToy\(r.game\)/);
+  assert.match(game, /function lobbyToy\(id\) \{\s*var family = gameFamily\(id\)/);
 });
 
 test("room visibility follows the catalog and Hold'em rooms are public", () => {
