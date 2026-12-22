@@ -405,7 +405,7 @@ test("room creation keeps Hold'em public and joinable from the list", () => {
   assert.match(game, /holdemCreateGameId\(createHoldemMode, createHoldemSpeed\)/);
   assert.match(styles, /\.create-room-dialog\s*\{[^}]*radial-gradient\(ellipse at 50% -12%, rgba\(139,255,215,\.18\)/);
   assert.match(styles, /\.create-room-dialog\s*\{[^}]*repeating-linear-gradient\(115deg/);
-  assert.match(styles, /\.dn-games\s*\{[^}]*grid-template-columns: repeat\(5, minmax\(0, 1fr\)\)/);
+  assert.match(styles, /\.dn-games\s*\{[^}]*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
   assert.match(index, /id="lobby-games"/);
   assert.doesNotMatch(index, /id="create-room-btn"|id="create-game"|id="lobby-chat-input"|id="lobby-chat-log"/);
   assert.match(game, /if \(def && def\.solo\) return startSoloGame\(id\)/);
