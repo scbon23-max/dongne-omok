@@ -10,6 +10,8 @@ const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 const index = read("index.html");
 const styles = read("styles.css");
 const game = read("game.js");
+const hub = read("rank-hub.js");
+const hubStyle = read("rank-hub.css");
 const db = read("db.js");
 const controller = read("holdem.js");
 const engine = read("holdem-engine.js");
@@ -29,7 +31,7 @@ const assetStatsMigration = read(
   )
 );
 
-test("Hold'em places a dedicated asset ranking beside the hand guide", () => {
+test("Hold'em places the shared ranking beside the hand guide", () => {
   const utility = index.slice(
     index.indexOf('<nav class="holdem-utility"'),
     index.indexOf("</nav>", index.indexOf('<nav class="holdem-utility"'))
@@ -43,59 +45,38 @@ test("Hold'em places a dedicated asset ranking beside the hand guide", () => {
     utility.indexOf('id="holdem-rank-btn"') <
       utility.indexOf('id="holdem-settings-btn"')
   );
-  assert.match(index, /id="holdem-asset-ranking-backdrop"/);
-  assert.match(index, /id="holdem-asset-ranking-mine"/);
-  assert.match(index, /id="holdem-asset-ranking-list"/);
-  assert.match(index, /id="holdem-asset-ranking-detail"/);
-  assert.match(index, /5핸드 이상 진행해야 순위권에 반영됩니다/);
-  assert.match(index, /현재 테이블에 가져간 칩까지 모두 합친 총자산 기준입니다/);
+  assert.match(index, /<dialog id="dng-rank"/);
+  assert.doesNotMatch(index, /id="(?:holdem-asset-ranking-backdrop|daily-modal|rank-modal)"/);
+  assert.match(hub, /id="holdem-asset-ranking-detail"/);
+  assert.match(hub, /5핸드 이상/);
+  assert.match(hub, /총자산/);
 });
 
-test("Hold'em ranking stays readable and scrollable on narrow mobile screens", () => {
-  assert.match(styles, /\.holdem-asset-ranking-dialog\s*\{[\s\S]*max-height:\s*min\(86dvh,\s*680px\)/);
-  assert.match(styles, /\.holdem-asset-ranking-list\s*\{[\s\S]*overflow-y:\s*auto/);
-  assert.match(styles, /\.holdem-asset-ranking-dialog\.is-detail\s*\{[\s\S]*grid-template-rows:\s*auto minmax\(0,\s*1fr\)/);
-  assert.match(styles, /\.holdem-asset-ranking-dialog\.is-detail \.holdem-asset-ranking-list,[\s\S]*display:\s*none/);
-  assert.match(styles, /\.holdem-asset-ranking-dialog\.is-detail \.holdem-asset-ranking-detail\s*\{[\s\S]*overflow-y:\s*auto/);
-  assert.match(styles, /\.holdem-asset-ranking-detail-nav\s*\{[\s\S]*position:\s*sticky/);
-  assert.match(styles, /\.holdem-asset-ranking-row\s*\{[\s\S]*grid-template-columns:/);
-  assert.match(styles, /\.holdem-asset-ranking-player strong\s*\{[\s\S]*text-overflow:\s*ellipsis/);
-  assert.match(styles, /\.holdem-asset-ranking-assets\s*\{[\s\S]*font-variant-numeric:\s*tabular-nums/);
-  assert.match(styles, /\.holdem-asset-ranking-detail\s*\{/);
+test("Hold'em shares the responsive row layout and keeps its detailed ledger", () => {
+  assert.match(hubStyle, /\.rg-body[\s\S]*overflow-y:\s*auto/);
+  assert.match(hubStyle, /\.rg-row[\s\S]*\.rg-value\.compact/);
+  assert.match(hubStyle, /font-variant-numeric:\s*tabular-nums/);
   assert.match(styles, /\.holdem-asset-ranking-session summary\s*\{[\s\S]*grid-template-columns:/);
-  assert.match(styles, /@media \(max-width:\s*370px\)[\s\S]*\.holdem-asset-ranking-row/);
-  assert.match(styles, /\.holdem-utility button,[\s\S]*flex-shrink:\s*0/);
-  assert.match(styles, /\.holdem-utility button,[\s\S]*white-space:\s*nowrap/);
+  assert.match(game, /holdem-asset-ranking-detail-hero/);
+  assert.match(game, /holdemSessionHighlightHtml/);
 });
 
-test("the Hold'em controller opens its own asset ranking flow", () => {
+test("the Hold'em controller selects Hold'em inside the same hub as the lobby", () => {
   assert.match(controller, /id === "holdem-rank-btn"[\s\S]*api\.openHoldemRank\(\)/);
-  assert.match(game, /openHoldemRank:\s*function \(\) \{ openHoldemAssetRanking\(\); \}/);
-  assert.match(game, /function openHoldemAssetRanking\(targetNick\)/);
+  assert.match(game, /openHoldemRank:\s*function \(\) \{ openRank\("holdem"\); \}/);
   assert.match(game, /Db\.getHoldemAssetRanking\(\{[\s\S]*nick:\s*me\.nick,[\s\S]*hash:\s*sessionAuthHash/);
   assert.match(game, /function normalizeHoldemAssetRankingRow\(value\)/);
   assert.match(game, /function renderHoldemAssetRankingDetail\(detail\)/);
-  assert.match(game, /function setHoldemAssetRankingView\(view\)/);
-  assert.match(game, /function backToHoldemAssetRankingList\(\)/);
-  assert.match(game, /data-holdem-ranking-back/);
-  assert.match(game, /holdem-asset-ranking-detail-hero/);
   assert.match(game, /Db\.getHoldemAssetRankingDetail\(\{[\s\S]*hash:\s*sessionAuthHash[\s\S]*\}, targetNick\)/);
-  assert.match(game, /data-holdem-rank-nick/);
-  assert.match(game, /holdem-asset-ranking-row[\s\S]*holdem-asset-ranking-me-tag/);
-  assert.match(game, /holdem-asset-ranking-close[\s\S]*closeHoldemAssetRanking/);
-  assert.match(game, /holdem-asset-ranking-detail"\)\.addEventListener\("click"[\s\S]*backToHoldemAssetRankingList/);
+  assert.match(hub, /api\.renderAssets\(result\)/);
 });
 
-test("the lobby overall ranking places Hold'em first and uses asset totals", () => {
-  assert.match(index, /id="rank-tabs"[\s\S]*data-g="holdem"[\s\S]*data-g="omok"[\s\S]*data-g="alk"/);
-  assert.match(game, /function lobbyRankGames\(\) \{[\s\S]*return \["holdem"\]\.concat\(rankableGames\(\)/);
-  assert.match(game, /rankTab = tabs\[0\] \|\| "holdem"/);
-  assert.match(game, /tabs\.innerHTML = lobbyRankGames\(\)\.map/);
-  assert.match(game, /if \(rankTab === "holdem"\) \{[\s\S]*rank-season"\)\.style\.display = "none"[\s\S]*loadLobbyHoldemRanking\(\)/);
-  assert.match(game, /function loadLobbyHoldemRanking\(\)[\s\S]*Db\.getHoldemAssetRanking\(\{[\s\S]*nick: me\.nick,[\s\S]*hash: sessionAuthHash/);
-  assert.match(game, /function renderLobbyHoldemRanking\(ranking\)[\s\S]*data-lobby-holdem-rank-nick/);
-  assert.match(game, /openHoldemAssetRanking\(targetNick\)/);
-  assert.match(styles, /\.rank-lobby-holdem \.holdem-asset-ranking-list\s*\{[\s\S]*max-height:/);
+test("the shared ranking reads the server's asset order, total and daily change", () => {
+  assert.match(game, /score: item.totalAssets, place: item.rank, net: item.todayNet/);
+  assert.match(game, /RankHub\.open\(game/);
+  assert.match(hub, /오늘 손익/);
+  assert.match(hub, /api\.assets\(\)/);
+  assert.match(hubStyle, /assets\/rank-holdem\.webp/);
 });
 
 test("the browser requests profile assets and rankings without exposing a room identifier", () => {

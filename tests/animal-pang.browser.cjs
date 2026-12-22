@@ -164,6 +164,7 @@ test("Menu visibility, account sessions, ranked results and one-click sharing", 
     });
     await page.goto("https://offline.test/");
     await page.addStyleTag({ path: path.join(base, "styles.css") });
+    await page.addStyleTag({ path: path.join(base, "rank-hub.css") });
     await page.evaluate(
       ({ nickname, admin }) => {
         localStorage.setItem("omok_auth", JSON.stringify({ nick: nickname, h: "fixture" }));
@@ -183,6 +184,7 @@ test("Menu visibility, account sessions, ranked results and one-click sharing", 
       "food-hunt/game.js",
       "animal-pang/core.js",
       "animal-pang/game.js",
+      "rank-hub.js",
       "game.js",
     ])
       await page.addScriptTag({ path: path.join(base, file) });
@@ -276,12 +278,10 @@ test("Menu visibility, account sessions, ranked results and one-click sharing", 
     assert.equal(runs.size, 1);
     assert.equal([...runs.values()][0], engine.game.score);
     await field.locator(".history").tap();
-    await field.locator(".prev:enabled").tap();
-    await page.waitForFunction(
-      () =>
-        document.querySelector("#animalgame").shadowRoot.querySelector(".days input").value === "2026-12-20",
-    );
-    await field.locator(".close").tap();
+    await page.locator(".rg-games [data-val=animal][aria-pressed=true]").waitFor();
+    await page.locator(".rg-period [data-act=prev]:enabled").tap();
+    await page.locator(".rg-period").filter({ hasText: "12월 20일" }).waitFor();
+    await page.locator(".rg-exit").tap();
     await field.locator(".actions .share").tap();
     await page.waitForFunction(
       () =>
@@ -369,7 +369,7 @@ async function phone(t, powers = [], iphone = false) {
     if (url.pathname === "/")
       return route.fulfill({
         contentType: "text/html",
-        body: '<!doctype html><body style="margin:0"><main id="animalgame"></main>',
+        body: '<!doctype html><body style="margin:0"><main id="animalgame"></main>' + index.match(/<dialog id="dng-rank"[\s\S]*?<\/dialog>/)[0],
       });
     if (/^\/(animal-pang\/|assets\/|styles.css)/.test(url.pathname))
       return route.fulfill({ path: path.join(base, url.pathname.slice(1)) });
@@ -377,7 +377,8 @@ async function phone(t, powers = [], iphone = false) {
   });
   await page.goto("https://offline.test/");
   await page.addStyleTag({ path: path.join(base, "styles.css") });
-  for (const file of ["animal-pang/core.js", "animal-pang/game.js"])
+  await page.addStyleTag({ path: path.join(base, "rank-hub.css") });
+  for (const file of ["animal-pang/core.js", "animal-pang/game.js", "rank-hub.js"])
     await page.addScriptTag({ path: path.join(base, file) });
   await page.evaluate(
     ({ seed, powers }) => {
@@ -411,6 +412,13 @@ async function phone(t, powers = [], iphone = false) {
           nickname: "fixture",
           leave() {},
           request: (...args) => window.gameRequest(...args),
+          openRank: options => RankHub.open("animal", {
+            nick: "fixture",
+            visible: () => true,
+            daily: (_,day) => window.gameRequest("board",day || options.day),
+            mayShare: options.canShare,
+            share: (b,send) => window.gameRequest(send ? "share" : "board",b.day,null,{tries:b.self.tries,best:b.self.score})
+          }, options.day),
         });
       window.startRound();
     },
@@ -1019,7 +1027,7 @@ test("Fever music respects dialogs, mute, iPhone app switches and restart", asyn
   await playing();
   await game.locator(".ranks").tap();
   await stopped();
-  await game.locator(".ranking .close").tap();
+  await page.locator("#dng-rank .rg-exit").tap();
   await playing();
   await sound.tap();
   await stopped();
@@ -1470,60 +1478,62 @@ test("Daily standings compare actual scores across ties, keep attempts private a
       return { ...base, people, mine, history, status: window.shares.length ? "queued" : "ready" };
     };
   });
-  const modal = game.locator(".ranking");
-  const share = modal.locator(".share");
+  const modal = page.locator("#dng-rank");
+  const share = modal.locator(".rg-share");
   await game.locator(".ranks").tap();
-  await modal.locator(".score-row.self").waitFor();
-  assert.equal(await modal.locator(".rank-gap").textContent(), "1위와 1,250점 차이");
-  assert.equal(await modal.locator(".position[data-medal='1']").count(), 2);
-  assert.equal(await modal.locator(".position[data-medal='2']").count(), 0);
-  assert.equal(await modal.locator(".self .points").textContent(), "65,400점");
-  assert.equal(await modal.locator(".score-info b b").count(), 0);
-  assert.equal(await modal.locator(".scores .incomplete").count(), 1);
+  await modal.locator(".rg-row.me").waitFor();
+  assert.equal(await modal.locator(".rg-best p").textContent(), "3회 도전 · 1위와 1,250점 차이");
+  assert.equal(await modal.locator(".rg-pos[aria-label='1위']").count(), 2);
+  assert.equal(await modal.locator(".rg-pos[aria-label='2위']").count(), 0);
+  assert.equal(await modal.locator(".me .rg-value").textContent(), "65,400점");
+  assert.equal(await modal.locator(".rg-who strong b").count(), 0);
+  assert.equal(await modal.locator(".rg-row .pending").count(), 1);
   for (const [width, height] of [
     [320, 568],
     [393, 852],
     [667, 375],
   ]) {
     await page.setViewportSize({ width, height });
-    assert.deepEqual(await modal.boundingBox(), { x: 0, y: 0, width, height });
-    assert.ok(await modal.locator(".rank-scroll").evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    const rect = await modal.boundingBox();
+    assert.equal(rect.height, height);
+    assert.equal(rect.width, Math.min(438,width));
+    assert.ok(await modal.locator(".rg-body").evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
     assert.ok(await share.evaluate((el) => el.getBoundingClientRect().bottom <= window.innerHeight));
     assert.ok(
       await modal
-        .locator(".rank-switch button")
+        .locator(".rg-tabs button")
         .evaluateAll((els) => els.every((el) => el.getBoundingClientRect().height >= 44)),
     );
   }
-  await modal.locator(".rank-personal").tap();
-  assert.equal(await modal.locator(".mine .top-run").count(), 1);
-  assert.match(await modal.locator(".top-run").textContent(), /최대 12콤보 · 황금칸 8개 · 피버 2회/);
-  assert.equal(await modal.locator(".attempt-count").textContent(), "총 3회 도전 · 2회 완주");
+  await modal.locator("[data-act=mine]").tap();
+  assert.equal(await modal.locator(".rg-list .me").count(), 1);
+  assert.match(await modal.locator(".rg-list .me").textContent(), /최대 12콤보 · 황금칸 8개 · 피버 2회/);
+  assert.equal(await modal.locator(".rg-histtitle").textContent(), "총 3회 도전 · 2회 완주");
   await page.setViewportSize({ width: 320, height: 568 });
-  await modal.locator(".prev").tap();
-  await modal.locator(".winner").waitFor();
-  assert.equal(await modal.locator(".rank-gap").textContent(), "2위보다 99,933,350점 앞서요!");
-  assert.ok(await modal.locator(".mine").isVisible());
+  await modal.locator("[data-act=prev]").tap();
+  await modal.locator(".rg-crown").waitFor();
+  assert.equal(await modal.locator(".rg-best p").textContent(), "2위보다 99,933,350점 앞서요!");
+  assert.ok(await modal.locator(".rg-histtitle").isVisible());
   assert.ok(await share.isHidden());
-  assert.ok(await modal.locator(".rank-best").evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
-  await modal.locator(".prev").tap();
-  await modal.locator(".rank-label b").filter({ hasText: "공동 1위" }).waitFor();
-  assert.match(await modal.locator(".rank-gap").textContent(), /2명이/);
-  await modal.locator(".prev").tap();
-  await modal.locator(".mine .rank-empty").waitFor();
-  assert.ok(await modal.locator(".prev").isDisabled());
-  await modal.locator(".rank-group").tap();
-  assert.ok(await modal.locator(".scores .rank-empty").isVisible());
-  await modal.locator(".rank-today").tap();
+  assert.ok(await modal.locator(".rg-amount").evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  await modal.locator("[data-act=prev]").tap();
+  await modal.locator(".rg-tagline b").filter({ hasText: "공동 1위" }).waitFor();
+  assert.match(await modal.locator(".rg-best p").textContent(), /2명이/);
+  await modal.locator("[data-act=prev]").tap();
+  await modal.locator(".rg-list .rg-note").filter({hasText: "도전 기록이 없어요"}).waitFor();
+  assert.ok(await modal.locator("[data-act=prev]").isDisabled());
+  await modal.locator("[data-act=group]").tap();
+  assert.ok(await modal.locator(".rg-list .rg-note").isVisible());
+  await modal.locator("[data-act=now]").tap();
   await share.waitFor();
   assert.deepEqual(await page.evaluate(() => window.shares), []);
   await share.tap();
-  await share.filter({ hasText: "공유 대기" }).waitFor();
+  await share.filter({ hasText: "전송 대기 중" }).waitFor();
   assert.deepEqual(await page.evaluate(() => window.shares), [
     { day: "2026-12-21", stats: { tries: 3, best: 65400 } },
   ]);
   assert.ok(await share.isDisabled());
-  await modal.locator(".close").tap();
+  await modal.locator(".rg-exit").tap();
   assert.deepEqual(errors, []);
 });
 test("An old date response cannot overwrite a newer ranking and a failed refresh can be retried", async (t) => {
@@ -1544,24 +1554,25 @@ test("An old date response cannot overwrite a newer ranking and a failed refresh
     };
   });
   await game.locator(".ranks").tap();
-  const modal = game.locator(".ranking");
-  await modal.locator(".winner").waitFor();
-  await modal.locator(".prev").tap();
-  await modal.locator(".rank-today").tap();
-  await modal.locator(".winner").waitFor();
+  const modal = page.locator("#dng-rank");
+  await modal.locator(".rg-crown").waitFor();
+  await modal.locator("[data-act=prev]").tap();
+  await page.waitForFunction(() => !!window.releasePrevious);
+  await modal.locator("[data-act=now]").tap();
+  await modal.locator(".rg-crown").waitFor();
   await page.evaluate(() => {
     window.releasePrevious();
     window.offline = true;
   });
-  assert.equal(await modal.locator(".rank-best").textContent(), "7,000점");
-  await modal.locator(".rank-refresh").tap();
-  await modal.locator(".rank-status").filter({ hasText: "불러오지 못했어요" }).waitFor();
-  assert.ok(await modal.locator(".share").isHidden());
+  assert.equal(await modal.locator(".rg-amount").textContent(), "7,000점");
+  await modal.locator(".rg-refresh").tap();
+  await modal.locator(".rg-note").filter({ hasText: "불러오지 못했어요" }).waitFor();
+  assert.ok(await modal.locator(".rg-share").isHidden());
   await page.evaluate(() => {
     window.offline = false;
   });
-  await modal.locator(".rank-refresh").tap();
-  await modal.locator(".winner").waitFor();
+  await modal.locator("[data-act=retry]").tap();
+  await modal.locator(".rg-crown").waitFor();
   assert.deepEqual(errors, []);
 });
 test("Square match explains the two extra hits and targets remaining gold before other tiles", async (t) => {
@@ -1638,9 +1649,9 @@ test("Midnight preserves only the last started run, resumes it, saves yesterday 
   await game.locator(".with-reactions").waitFor();
   assert.equal(await game.locator("#pd-left").textContent(), "18");
   await game.locator(".ranks").tap();
-  await game.locator(".rank-refresh:enabled").waitFor();
-  assert.equal(await game.locator(".days input").inputValue(), "2026-12-21");
-  await game.locator(".close").tap();
+  await page.locator(".rg-current").filter({hasText:"12월 21일"}).waitFor();
+  assert.ok(await page.locator(".rg-share").isHidden());
+  await page.locator(".rg-exit").tap();
   while (engine.game.left) await move();
   const sent = await page.evaluate(() => window.sent);
   assert.deepEqual(sent, [

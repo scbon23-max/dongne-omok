@@ -48,7 +48,7 @@ window.FoodHunt = (function () {
       cancel();
       if (id === "finish" || !popup.open) $("panel-back").hidden = true;
       else if (active("finish")) $("panel-back").hidden = false;
-      for (const panel of ["book", "records", "help", "finish", "trial-panel"]) $(panel).hidden = panel !== id;
+      for (const panel of ["book", "help", "finish", "trial-panel"]) $(panel).hidden = panel !== id;
       $("title").textContent = title;
       if (!popup.open) popup.showModal();
       popup.scrollTop = 0;
@@ -257,118 +257,6 @@ window.FoodHunt = (function () {
     $("open-book").onclick = $("result-book").onclick = $("book-retry").onclick = openBook;
   }
 
-  function setupRecords({ $, api, panel, current }) {
-    let selectedDay, previousDay, nextDay;
-    function showRanking(ranking) {
-      $("ranking").hidden = !ranking;
-      $("personal").hidden = ranking;
-      $("rank-tab").setAttribute("aria-pressed", String(ranking));
-      $("personal-tab").setAttribute("aria-pressed", String(!ranking));
-      $("popup").scrollTop = 0;
-    }
-    $("rank-tab").onclick = () => showRanking(true);
-    $("personal-tab").onclick = () => showRanking(false);
-    function renderPlayers(board) {
-      const { day, today, people } = board;
-      const field = $("rank-day");
-      selectedDay = day;
-      field.min = board.first;
-      field.max = today;
-      field.value = day;
-      previousDay = board.previous;
-      nextDay = board.next || (day < today ? today : null);
-      $("prev-day").disabled = !previousDay;
-      $("next-day").disabled = !nextDay;
-      const completed = people.filter((p) => p.place != null).length;
-      $("rank-info").textContent = people.length
-        ? "참여 " + people.length + "명 · 완주 " + completed + "명"
-        : "참여 기록이 없어요.";
-      const list = $("players");
-      const ties = new Set(people.filter((p, i) => i && p.place === people[i - 1].place).map((p) => p.place));
-      list.replaceChildren();
-      for (const p of people) {
-        const row = document.createElement("div"),
-          name = document.createElement("strong");
-        const place = document.createElement("span"),
-          score = document.createElement("b");
-        const finished = p.place != null;
-        const mine = p.nickname === current()?.nickname;
-        row.className = "rank-line" + (mine ? " mine" : "") + (p.place === 1 ? " top" : "");
-        place.textContent = finished
-          ? (ties.has(p.place) ? "공동 " : "") + p.place + "위"
-          : day === today
-            ? "진행 중"
-            : "미완주";
-        name.textContent = p.nickname + (mine ? " (나)" : "");
-        score.textContent = (finished ? "" : p.found + "/3 · ") + p.tries + "회";
-        row.append(place, name, score);
-        list.appendChild(row);
-      }
-    }
-    async function loadRank(day) {
-      selectedDay = day;
-      if (day) $("rank-day").value = day;
-      $("players").replaceChildren();
-      $("rank-info").textContent = "순위를 불러오는 중…";
-      $("prev-day").disabled = $("next-day").disabled = true;
-      const { result, error, cancelled } = await panel.run(8000, (signal) => api.standings(day, signal));
-      if (cancelled || !panel.active("records")) return;
-      if (Array.isArray(result?.people)) renderPlayers(result);
-      else
-        $("rank-info").textContent =
-          error?.message === "account" ? "다시 로그인해 주세요." : "순위를 불러오지 못했어요.";
-    }
-    $("prev-day").onclick = () => previousDay && loadRank(previousDay);
-    $("next-day").onclick = () => nextDay && loadRank(nextDay);
-    $("rank-today").onclick = () => loadRank(null);
-    $("rank-refresh").onclick = () => loadRank(selectedDay);
-    $("rank-day").onchange = () => {
-      const input = $("rank-day");
-      if (input.value && input.validity.valid) loadRank(input.value);
-      else input.value = selectedDay || current()?.day || "";
-    };
-    $("history").onclick = $("result-rank").onclick = () => {
-      const data = current();
-      if (!data) return;
-      const { stats, history } = data;
-      $("metrics").replaceChildren();
-      for (const [title, n, unit] of [
-        ["완주", stats.count, "판"],
-        ["최고", stats.best, "회"],
-        ["평균", stats.avg, "회"]
-      ]) {
-        const stat = document.createElement("span"),
-          b = document.createElement("b");
-        b.textContent = n === null ? "—" : n + unit;
-        stat.append(title, b);
-        $("metrics").append(stat);
-      }
-      $("past").textContent = history.length ? "" : "완주하면 여기에 기록이 남아요.";
-      if (history.length) {
-        const caption = document.createElement("small");
-        caption.textContent = "최근 10판 · 날짜를 누르면 그날의 순위가 열려요.";
-        $("past").appendChild(caption);
-      }
-      for (const score of history) {
-        const row = document.createElement("button"),
-          b = document.createElement("b");
-        row.className = "item";
-        b.textContent = score.score + "회 ›";
-        row.append(score.day, b);
-        $("past").append(row);
-        row.onclick = () => {
-          showRanking(true);
-          $("rank-tab").focus({ preventScroll: true });
-          loadRank(score.day);
-        };
-      }
-      showRanking(true);
-      panel.show("records", "기록·순위");
-      $("rank-day").value = data.day;
-      loadRank(null);
-    };
-  }
-
   function template() {
     return document.getElementById("food-template").content;
   }
@@ -439,7 +327,17 @@ window.FoodHunt = (function () {
     const views = { $, api, panel, current, art };
     const previewShare = setupShare(views);
     setupBook(views);
-    setupRecords(views);
+    $("history").onclick = $("result-rank").onclick = () => {
+      const official = current();
+      if (!official) return;
+      api.openRank({
+        food: official, day: official.day,
+        canShare: () => current()?.done === true,
+        onShare: result => {
+          if (current() === official && panel.active("finish") && result.status !== "ready") previewShare();
+        }
+      });
+    };
     const slots = [...root.querySelectorAll(".menu div")];
     let data,
       pending = null,

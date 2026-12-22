@@ -29,6 +29,7 @@ async function lobby(t, offline = false) {
   });
   await page.goto("https://offline.test/");
   await page.addStyleTag({ path: path.join(root, "styles.css") });
+  await page.addStyleTag({ path: path.join(root, "rank-hub.css") });
   await page.evaluate(offline => {
     localStorage.setItem("omok_auth", JSON.stringify({ nick: "산들", h: "fixture" }));
     window.OMOK_CONFIG = {};
@@ -59,7 +60,7 @@ async function lobby(t, offline = false) {
     };
   }, offline);
   for (const file of ["renju.js", "game-catalog.js", "food-hunt/core.js", "food-hunt/game.js",
-    "animal-pang/core.js", "animal-pang/game.js", "game.js"]) {
+    "animal-pang/core.js", "animal-pang/game.js", "rank-hub.js", "game.js"]) {
     await page.addScriptTag({ path: path.join(root, file) });
   }
   await page.waitForSelector("#lobby:not(.hidden)");
@@ -71,7 +72,7 @@ async function lobby(t, offline = false) {
   return page;
 }
 
-test("seven direct choices fit on mobile, with read-only previews and separate daily standings", async t => {
+test("seven direct choices fit on mobile, with read-only previews and one shared ranking hub", async t => {
   const page = await lobby(t);
   assert.deepEqual(await page.locator("#lobby [data-game]").evaluateAll(nodes => nodes.map(n => n.dataset.game)),
     ["animal", "food", "omok", "alk", "territory", "catchmind", "holdem"]);
@@ -92,17 +93,23 @@ test("seven direct choices fit on mobile, with read-only previews and separate d
     assert.ok(fits, String(width));
   }
   await page.tap("#daily-leaders [data-daily=animal]");
-  assert.equal(await page.locator(".dn-result").count(), 2);
-  await page.tap("#daily-tabs [data-daily=food]");
-  assert.equal(await page.locator(".dn-result").count(), 1);
-  await page.tap("#daily-modal .modal-close");
+  await page.waitForSelector(".rg-row");
+  assert.equal(await page.locator(".rg-row").count(), 2);
+  assert.equal(await page.locator(".rg-games [aria-pressed=true]").getAttribute("data-val"), "animal");
+  await page.tap(".rg-games [data-val=food]");
+  await page.waitForSelector(".rg-value.pending");
+  assert.equal(await page.locator(".rg-row").count(), 2);
+  assert.equal(await page.locator(".rg-value.pending").textContent(), "진행 중");
+  await page.tap(".rg-exit");
   await page.tap("#lobby-online-btn");
   assert.equal(await page.locator("#lobby-online-list .online-item").count(), 2);
   await page.tap("#lobby-online-modal .modal-close");
   await page.tap("#lobby-menu-btn");
   await page.tap("#lobby-feedback-btn");
   assert.ok(await page.locator("#feedback-modal").isVisible());
-  assert.deepEqual(await page.evaluate(() => calls), [["animal_pang", "board"], ["food_hunt_standings", null]]);
+  assert.deepEqual(await page.evaluate(() => calls), [
+    ["animal_pang", "board"], ["food_hunt_standings", null], ["animal_pang", "board"], ["food_hunt_standings", null]
+  ]);
 });
 
 test("the approved dark lobby palette stays the same on light and dark devices", async t => {
@@ -123,7 +130,7 @@ test("the approved dark lobby palette stays the same on light and dark devices",
     [".dn-ticket", paper, navy],
     [".dn-animal", "rgb(218, 243, 233)", navy],
     [".dn-food", "rgb(255, 228, 206)", navy],
-    ["#daily-modal .modal", background, paper],
+    ["#dng-rank .rg-phone", background, paper],
     ["#create-modal .modal", background, paper],
     ["#menu-modal .modal", background, paper]
   ];
@@ -181,4 +188,123 @@ test("failed daily previews leave multiplayer creation available, including the 
   await page.tap("#create-confirm");
   assert.equal(await page.evaluate(() => window.claim.game), "omok");
   assert.equal(await page.evaluate(() => window.claim.roomName), "한 판");
+});
+
+test("one hub keeps play intact, switches every leaderboard and loads the full avatar sets", async t => {
+  const page = await lobby(t);
+  page.setDefaultTimeout(9000);
+  await page.evaluate(() => {
+    const members = ["산들", ...Array.from({length:19},(_,i) => "참가자" + (i+1))];
+    const matches = members.flatMap((black,i) => Array.from({length:3},(_,j) => ({
+      id: i*3+j+1, black, white:members[(i+1)%20], winner:"black", created_at:new Date().toISOString()
+    })));
+    Object.assign(Db, {
+      listAccounts:async () => members.map(nickname => ({nickname})),
+      getGamesByType:async game => matches.map(x => ({...x,game})),
+      getHoldemAssetRanking:async () => ({ok:true,ranking:{rows:members.map((nickname,i) => ({
+        nickname,rank:i+1,totalAssets:350000-i*3500,todayNet:1000-i*150
+      }))}}),
+      getHoldemAssetRankingDetail:async (_,nickname) => ({ok:true,detail:{
+        nickname,rank:1,totalAssets:350000,handCount:52,totalNet:1800,
+        sessions:[{date:"2026-12-21",handCount:9,netAmount:1800}]
+      }})
+    });
+    window.actions = [];
+    SB.rpc = async (name,args) => {
+      actions.push([name,args.p_action,args.p_cell,args.p_send]);
+      const today = "2026-12-22";
+      if (name === "food_hunt_daily") return {data:{
+        nickname:"산들",day:today,done:false,opened:[],history:[{day:"2026-12-21",score:6}],
+        stats:{count:1,best:6,avg:6}
+      }};
+      const people = members.map((nickname,i) => ({nickname,tries:i+4,place:i+1,best:24000-200*i}));
+      return {data:{people,day:args.p_day || today,today,first:"2026-12-20",seed:20261222,
+        history:[],mine:people[0],status:"ready"}};
+    };
+  });
+  const active = () => page.getAttribute(".rg-games [aria-pressed=true]", "data-val");
+  const launch = async id => {
+    await page.tap("#lobby [data-game=" + id + "]");
+    await page.tap(id === "food" ? "#foodgame #history" : "#animalgame .ranks");
+    await page.waitForSelector(".rg-row");
+    assert.equal(await active(), id);
+    assert.equal(await page.locator("dialog[open]#dng-rank").count(),1);
+  };
+  await launch("food");
+  await page.tap(".rg-tabs [data-act=mine]");
+  await page.tap(".rg-list [data-act=history]");
+  await page.locator(".rg-current").filter({hasText:"12월 21일"}).waitFor();
+  await page.tap(".rg-exit");
+  await page.tap("#foodgame #back");
+  await launch("animal");
+  const board = () => page.locator("#animalgame .tile").evaluateAll(tiles =>
+    tiles.map(t => [t.dataset.ball,t.firstChild.innerHTML,t.getAttribute("aria-label")]));
+  const initial = await board();
+  assert.equal(initial.length,63);
+  const pets = await page.locator("#animalgame .tile .pet").evaluateAll(els => new Set(els.map(el=>el.className)).size);
+  assert.equal(pets,6);
+  const faces = await page.locator("#animalgame .tile .friend").evaluateAll(els => els.map(el => {
+    const tile = el.closest(".tile");
+    const normal = getComputedStyle(el).backgroundPositionY;
+    tile.classList.add("reacting");
+    const reaction = getComputedStyle(el).backgroundPositionY;
+    tile.classList.remove("reacting");
+    return [normal,reaction];
+  }));
+  assert.ok(faces.length && faces.every(([a,b])=>a !== b));
+  for (const id of ["omok","alk","holdem"]) {
+    await page.tap(".rg-games [data-val=" + id + "]");
+    await page.waitForSelector(".rg-portrait." + id);
+    assert.equal(await active(),id);
+    const avatars = await page.locator(".rg-row .rg-portrait").evaluateAll(els => els.map(el => getComputedStyle(el).backgroundPosition));
+    assert.equal(new Set(avatars).size,20);
+    await page.tap(".rg-row.me button");
+    await page.waitForSelector(id === "holdem" ? ".holdem-asset-ranking-session" : "#rank-detail .drow");
+    await page.keyboard.press("Escape");
+    await page.tap(".rg-tabs [data-act=mine]");
+    await page.waitForSelector(".rg-attempt");
+    await page.tap(".rg-tabs [data-act=group]");
+  }
+  await page.tap(".rg-over");
+  await page.locator(".rg-jump .rg-value").nth(4).waitFor();
+  assert.equal(await page.locator(".rg-jump").count(),5);
+  await page.tap(".rg-jump[data-val=food]");
+  assert.equal(await active(),"food");
+  await page.keyboard.press("Escape");
+  assert.deepEqual(await board(),initial);
+  assert.ok(await page.locator("#animalgame .board").isVisible());
+  const actions = await page.evaluate(() => actions);
+  assert.equal(actions.filter(([n])=>n==="food_hunt_daily").length,1);
+  assert.ok(actions.every(([,a,c,s]) => (!a || a === "board") && c == null && !s));
+  // Decode every packed frame. All have opaque content in the centre and a transparent border.
+  const dimensions = await page.evaluate(async () => {
+    return Promise.all(["assets/rank-omok.webp","assets/rank-alk.webp","assets/rank-holdem.webp","animal-pang/friends.webp"].map(async src => {
+      const im = new Image();
+      im.src = src;
+      await im.decode();
+      const cols = src.includes("friends") ? 7 : 5, tile = im.width / cols;
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = tile;
+      const ctx = canvas.getContext("2d",{willReadFrequently:true});
+      for (let i=0;i<cols*4;i++) {
+        ctx.clearRect(0,0,tile,tile);
+        ctx.drawImage(im,i%cols*tile,Math.floor(i/cols)*tile,tile,tile,0,0,tile,tile);
+        const bytes = ctx.getImageData(0,0,tile,tile).data;
+        if (bytes[4*(tile*tile/2+tile/2)+3] < 240) return -1;
+        for(let j=0;j<tile;j++) {
+          if ([j,tile*(tile-1)+j,tile*j,tile*j+tile-1].some(k=>bytes[k*4+3])) return -2;
+        }
+      }
+      return im.height / tile * cols;
+    }));
+  });
+  assert.deepEqual(dimensions,[20,20,20,28]);
+  await page.tap("#animalgame .return");
+  // Exercise the real room actions without joining a networked match.
+  for (const [button,game] of [["rank-btn","omok"],["alk-rank-btn","alk"],["omok-win-rank","omok"]]) {
+    await page.evaluate(id => document.getElementById(id).click(),button);
+    await page.waitForSelector(".rg-portrait." + game);
+    assert.equal(await active(),game);
+    await page.tap(".rg-exit");
+  }
 });

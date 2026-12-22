@@ -27,8 +27,9 @@ async function room(t, finished = false, canTest = true) {
       return route.fulfill({ path: path.join(dir, u.pathname.slice(1)) });
     return route.abort();
   });
-  await p.setContent('<!doctype html><base href="https://offline.test/">' + markup);
-  for (const script of scripts) await p.addScriptTag({ path: path.join(dir, script) });
+  await p.setContent('<!doctype html><base href="https://offline.test/">' + markup + index.match(/<dialog id="dng-rank"[\s\S]*?<\/dialog>/)[0]);
+  await p.addStyleTag({path: path.join(dir, "rank-hub.css")});
+  for (const script of [...scripts, "rank-hub.js"]) await p.addScriptTag({ path: path.join(dir, script) });
   await p.evaluate(
     ({ done, canTest }) => {
       const day = "2026-12-21",
@@ -37,8 +38,8 @@ async function room(t, finished = false, canTest = true) {
         day,
         nickname,
         done,
-        stats: { count: 0, best: null, avg: null },
-        history: [],
+        stats: { count: done ? 1 : 0, best: done ? 3 : null, avg: done ? 3 : null },
+        history: done ? [{day,score:3}] : [],
         opened: done ? [53, 63, 72].map((snack, i) => ({ i, food: i, snack })) : []
       };
       const calls = [],
@@ -62,6 +63,13 @@ async function room(t, finished = false, canTest = true) {
           ]
         }),
         collection: async () => ({ items: [{ id: 72, total: 2, best: 1, first_day: day, last_day: day }] }),
+        openRank: options => RankHub.open("food", {
+          nick:nickname, visible: () => true,
+          daily: (_,date) => api.standings(date),
+          foodHistory: () => options.food,
+          mayShare: options.canShare,
+          share: (b,send) => api.share(b.day,send)
+        },options.day),
         standings: async () => ({ today: day, day, first: day, people: [] }),
         share: async (d, send) => {
           if (send) sends.push(d);
@@ -157,18 +165,19 @@ test("slow rank replies cannot overwrite a newer date", async (t) => {
   const p = await room(t);
   await p.evaluate(() => {
     api.standings = (day) =>
-      day
-        ? Promise.resolve({ today: board.day, day, first: day, people: [] })
-        : new Promise(
-            (resolve) =>
-              (window.release = () =>
-                resolve({ today: board.day, day: board.day, first: board.day, people: [] }))
-          );
+      day === "2026-12-20"
+        ? new Promise(resolve => { window.release = () => resolve({ today: board.day, day, first: day, people: [] }); })
+        : Promise.resolve({ today: board.day, day: day || board.day, first: "2026-12-19", people: [] });
   });
   await p.click("#history");
-  await p.locator("#rank-day").fill("2026-12-20");
+  await p.click("[data-act=dates]");
+  await p.locator(".rg-dateinput").fill("2026-12-20");
+  await p.waitForFunction(() => !!window.release);
+  await p.click("[data-act=now]");
   await p.evaluate(() => release());
-  assert.equal(await p.inputValue("#rank-day"), "2026-12-20");
+  await p.locator(".rg-current").filter({hasText:"12월 21일"}).waitFor();
+  await p.click("[data-act=dates]");
+  assert.equal(await p.inputValue(".rg-dateinput"), "2026-12-21");
 });
 test("an explicit share survives closing and reopening, a status retry never sends", async (t) => {
   const p = await room(t, true);
@@ -309,12 +318,12 @@ test("result, share preview, album filters and personal records never send on na
   assert(await p.locator(".sticker .art").evaluateAll((icons) => icons.every((i) => i.offsetHeight > 20)));
   await p.click("#panel-back");
   await p.click("#result-rank");
-  await p.click("#personal-tab");
-  assert(await p.isVisible("#metrics"));
-  assert.equal(await p.isVisible("#ranking"), false);
-  await p.click("#rank-tab");
-  assert(await p.isVisible("#ranking"));
-  await p.click("#panel-back");
+  await p.click("[data-act=mine]");
+  await p.locator(".rg-histtitle").filter({hasText:"완주 1판"}).waitFor();
+  assert.equal(await p.locator(".rg-row").count(), 0);
+  await p.click("[data-act=group]");
+  assert(await p.isVisible(".rg-list"));
+  await p.click(".rg-exit");
   assert(await p.isVisible("#score"));
   assert.deepEqual(await p.evaluate(() => sends), []);
 });

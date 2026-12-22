@@ -141,9 +141,6 @@
   function rankableGames() {
     return visibleGameIds(window.GameCatalog ? GameCatalog.rankableIds() : ["omok", "alk", "alk_terr"]);
   }
-  function lobbyRankGames() {
-    return ["holdem"].concat(rankableGames().filter(function (id) { return id !== "holdem"; }));
-  }
   function emptyScoreMap() {
     var out = {};
     rankableGames().forEach(function (id) { out[id] = {}; });
@@ -286,7 +283,7 @@
       showBoardFrame: showCatchBoardFrame,
       openRules: function () { showRules(curRoomGame || curGame); },
       openHoldemHands: function () { showHoldemHands(); },
-      openHoldemRank: function () { openHoldemAssetRanking(); },
+      openHoldemRank: function () { openRank("holdem"); },
       leaveRoom: requestLeaveRoom,
       roomChanged: broadcastRoomOpen,
       galleryAuth: function () { return { nick: me.nick, hash: sessionAuthHash }; },
@@ -643,6 +640,38 @@
     box.classList.toggle("hidden", !show);
     if (link) link.href = chromeDownloadUrl();
   }
+  async function dailyRequestRpc(name, params, signal) {
+    if (!sessionAuthHash || !me.nick) throw new Error("account");
+    if (!window.SB) throw new Error("connection");
+    var body = Object.assign({ p_nick: me.nick, p_hash: sessionAuthHash }, params);
+    var config = window.OMOK_CONFIG;
+    // Start the write in the click handler itself, before the first await. Use the
+    // same endpoint and headers for the preview, so CORS is already negotiated.
+    // Only an explicit send outlives the page. Never replay a send on unload.
+    if ((name === "food_hunt_share" || name === "animal_pang") && config && config.SUPABASE_URL && config.SUPABASE_ANON_KEY && window.fetch) {
+      var sending = body.p_send === true || (name === "animal_pang" && body.p_action !== "board");
+      var response = await window.fetch(new URL("/rest/v1/rpc/" + name, config.SUPABASE_URL), {
+        method: "POST",
+        headers: { apikey: config.SUPABASE_ANON_KEY, "Content-Type": "application/json" },
+        credentials: "omit",
+        redirect: "error",
+        referrerPolicy: "no-referrer",
+        keepalive: sending,
+        signal: sending ? undefined : signal,
+        body: JSON.stringify(body)
+      });
+      if (!response.ok) throw new Error("connection");
+      var receipt = await response.json();
+      if (!receipt) throw new Error("connection");
+      if (receipt.error) throw new Error(receipt.error);
+      return receipt;
+    }
+    var request = window.SB.rpc(name, body);
+    var result = await (request.abortSignal ? request.abortSignal(signal) : request);
+    if (result.error || !result.data) throw new Error("connection");
+    if (result.data.error) throw new Error(result.data.error);
+    return result.data;
+  }
   function startSoloGame(id) {
     var def = gameDef(id), ctrl = gameController(id);
     if (!def || !def.solo || !canSeeGame(id) || !ctrl || !$("lobby") || $("lobby").classList.contains("hidden")) return;
@@ -654,37 +683,12 @@
     $("create-modal").classList.add("hidden");
     $("lobby").classList.add("hidden");
     screen.classList.remove("hidden");
-    async function foodRequest(name, params, signal) {
-      if (!sessionAuthHash || !me.nick || screen.classList.contains("hidden")) throw new Error("account");
-      if (!window.SB) throw new Error("connection");
-      var body = Object.assign({ p_nick: me.nick, p_hash: sessionAuthHash }, params);
-      var config = window.OMOK_CONFIG;
-      // Start the write in the click handler itself, before the first await. Use the
-      // same endpoint and headers for the preview, so CORS is already negotiated.
-      // Only an explicit send outlives the page. Never replay a send on unload.
-      if ((name === "food_hunt_share" || name === "animal_pang") && config && config.SUPABASE_URL && config.SUPABASE_ANON_KEY && window.fetch) {
-        var sending = body.p_send === true || (name === "animal_pang" && body.p_action !== "board");
-        var response = await window.fetch(new URL("/rest/v1/rpc/" + name, config.SUPABASE_URL), {
-          method: "POST",
-          headers: { apikey: config.SUPABASE_ANON_KEY, "Content-Type": "application/json" },
-          credentials: "omit",
-          redirect: "error",
-          referrerPolicy: "no-referrer",
-          keepalive: sending,
-          signal: sending ? undefined : signal,
-          body: JSON.stringify(body)
-        });
-        if (!response.ok) throw new Error("connection");
-        var receipt = await response.json();
-        if (!receipt) throw new Error("connection");
-        if (receipt.error) throw new Error(receipt.error);
-        return receipt;
-      }
-      var request = window.SB.rpc(name, body);
-      var result = await (request.abortSignal ? request.abortSignal(signal) : request);
-      if (result.error || !result.data) throw new Error("connection");
-      if (result.data.error) throw new Error(result.data.error);
-      return result.data;
+    function foodRequest(name, params, signal) {
+      if (screen.classList.contains("hidden")) throw new Error("account");
+      return dailyRequestRpc(name, params, signal);
+    }
+    function ranking(options) {
+      if (!screen.classList.contains("hidden")) openRank(id, options);
     }
     function leaveSolo() {
       screen.classList.add("hidden");
@@ -696,7 +700,7 @@
       var player = me.nick;
       var restoreLobbyAudio = pauseLobbyAudio();
       return ctrl.enter(screen, {
-        nickname: player, assetUrl: localAssetUrl,
+        nickname: player, assetUrl: localAssetUrl, openRank: ranking,
         leave: function () {
           leaveSolo();
           restoreLobbyAudio();
@@ -711,6 +715,7 @@
     }
     ctrl.enter(screen, {
       assetUrl: localAssetUrl,
+      openRank: ranking,
       canTest: isGunaAdmin(),
       trial: function (signal) {
         if (!isGunaAdmin()) throw new Error("account");
@@ -725,14 +730,11 @@
       share: function (day, send, signal) {
         return foodRequest("food_hunt_share", { p_day: day, p_send: send === true }, signal);
       },
-      standings: function (day, signal) {
-        return foodRequest("food_hunt_standings", { p_day: day }, signal);
-      },
       leave: leaveSolo
     });
   }
   // Both lobby previews read existing standings only. Opening the lobby never creates a run.
-  var dailyBoards = {}, dailyTab = "animal", dailyRequest = 0, dailyTimer, dailyFetchedAt = 0;
+  var dailyBoards = {}, dailyRequest = 0, dailyTimer, dailyFetchedAt = 0;
   var dailyGames = ["animal", "food"];
   function dailyScore(id, person) {
     return id === "animal" ? person.best.toLocaleString("ko-KR") + "점" : person.tries + "번";
@@ -760,23 +762,6 @@
     });
     $("daily-leaders").innerHTML = rows.join("");
     $("lobby-scores").hidden = rows.length === 0;
-    if (!$("daily-modal").classList.contains("hidden")) renderDailyList();
-  }
-  function renderDailyList() {
-    $("daily-tabs").querySelectorAll("button").forEach(function (button) {
-      button.setAttribute("aria-pressed", String(button.dataset.daily === dailyTab));
-    });
-    var board = dailyBoards[dailyTab];
-    var finished = (board || []).filter(function (p) { return p.place; });
-    if (!finished.length) {
-      $("daily-rows").textContent = board ? "오늘 첫 기록에 도전해 보세요!" :
-        board === null ? "기록을 불러오지 못했어요." : "순위를 불러오는 중…";
-      return;
-    }
-    $("daily-rows").innerHTML = finished.map(function (p) {
-      return '<div class="dn-result' + (p.nickname === me.nick ? ' mine' : '') + '"><b>' + Number(p.place)
-        + '위</b><span>' + esc(p.nickname) + '</span><strong>' + dailyScore(dailyTab, p) + '</strong></div>';
-    }).join("");
   }
   function refreshDailyBoards() {
     if (!window.SB || !SB.rpc || !sessionAuthHash || !me.nick || $("lobby").classList.contains("hidden")) return;
@@ -812,21 +797,13 @@
     });
   }
   function bindDailyBoards() {
-    function openDaily(id) {
-      dailyTab = id;
-      openModal("daily-modal");
-      renderDailyList();
-      if (Date.now() - dailyFetchedAt > 15000 || dailyBoards[id] === null) refreshDailyBoards();
-    }
     $("daily-more").addEventListener("click", function () {
       var first = $("daily-leaders").querySelector("[data-daily]");
-      if (first) openDaily(first.dataset.daily);
+      openRank(first ? first.dataset.daily : "all");
     });
-    ["daily-leaders", "daily-tabs"].forEach(function (id) {
-      $(id).addEventListener("click", function (event) {
-        var button = event.target.closest("[data-daily]");
-        if (button) openDaily(button.dataset.daily);
-      });
+    $("daily-leaders").addEventListener("click", function (event) {
+      var button = event.target.closest("[data-daily]");
+      if (button) openRank(button.dataset.daily);
     });
     document.addEventListener("visibilitychange", function () {
       if (!document.hidden && Date.now() - dailyFetchedAt > 30000) refreshDailyBoards();
@@ -1241,8 +1218,7 @@
     if (!msg || !msg.t) return;
     if (msg.t === "scores") {
       scheduleScoresRefresh(msg.game);
-      if (!$("rank-modal").classList.contains("hidden") && $("rank-detail").classList.contains("hidden")
-          && rankSeasons.length && rankSeasonIdx === rankSeasons.length - 1) openRank(rankGame);
+      if (window.RankHub) RankHub.update(msg.game);
       return;
     }
     if (msg.t === "feedback_new" || msg.t === "feedback_updated") {
@@ -4670,85 +4646,107 @@
     return Object.keys(set).map(function (k) { return set[k]; }).sort(function (a, b) { return a.key - b.key; });
   }
 
-  var rankGame = "omok", rankTab = "omok", rankSeasons = [], rankSeasonIdx = 0;
-  var lobbyHoldemRankingCache = null;
-  var lobbyHoldemRankingPending = false;
-  var lobbyHoldemRankingRequestSeq = 0;
-  function shownRankGame() { return rankGame === "all" ? rankTab : rankGame; }
-  function rankTitle() { return rankGame === "all" ? "전체 랭킹" : (window.GameCatalog ? GameCatalog.rankName(rankGame) : (rankGame === "alk" ? "알까기 랭킹" : rankGame === "alk_terr" ? "점령전 랭킹" : "오목 랭킹")); }
-  function renderRankInfo() {
-    var list = $("rank-info-list"); if (!list) return;
-    list.innerHTML = '<li>모두 <b>1000점</b>에서 시작해요.</li>'
-      + '<li>이기면 오르고 지면 내려가요. 무승부는 아주 조금만 움직여요.</li>'
-      + '<li><b>나보다 센 사람을 이기면 점수가 많이 올라요.</b> 나보다 약한 사람을 이기면 조금만 올라요.</li>'
-      + '<li>반대로 <b>약한 사람에게 지면 많이 깎이고</b>, 센 사람에게 져도 조금만 깎여요.</li>'
-      + '<li>이번 시즌에 <b>5판 이상</b> 두면 정식 순위에 올라가요. 5판이 안 되면 "배치 중"으로 표시돼요.</li>'
-      + '<li>시즌은 <b>3개월마다</b> 새로 시작돼서, 그때 점수도 다시 1000점부터 시작해요.</li>';
-  }
-  async function openRank(game) {
-    var ranks = rankableGames();
-    var tabs = lobbyRankGames();
-    rankGame = (game === "all" || ranks.indexOf(game) >= 0) ? game : "omok";
-    lobbyHoldemRankingRequestSeq += 1;
-    lobbyHoldemRankingCache = null;
-    lobbyHoldemRankingPending = false;
-    $("rank-modal").classList.remove("hidden");
-    $("rank-detail").classList.add("hidden");
-    $("rank-list").classList.remove("hidden");
-    if ($("rank-tabs")) $("rank-tabs").classList.add("hidden");
-    if ($("rank-season")) { $("rank-season").style.display = ""; $("rank-season").innerHTML = ""; }
-    $("rank-title").textContent = rankTitle();
-    $("rank-list").innerHTML = '<p class="players-hint">불러오는 중…</p>';
-    if (rankGame === "all") {
-      rankTab = tabs[0] || "holdem";
-      renderRankTabs();
-      $("rank-tabs").classList.remove("hidden");
-      var initialTabs = $("rank-tabs").querySelectorAll(".rtab");
-      for (var ti = 0; ti < initialTabs.length; ti++) {
-        initialTabs[ti].classList.toggle(
-          "active",
-          initialTabs[ti].getAttribute("data-g") === rankTab
-        );
-      }
-      if ($("rank-season")) $("rank-season").style.display = "none";
-      if ($("rank-info-btn")) $("rank-info-btn").classList.add("hidden");
-      loadLobbyHoldemRanking();
+  // One source for all ranking entry points. No game starts, moves or posts on open.
+  var rankGame, detailSeason, detailGames;
+  function openRank(game, options) {
+    if (!window.RankHub || !sessionAuthHash || !me.nick) return;
+    var player = me.nick, accounts, seasonData = new Map();
+    options = options || {};
+    function valid() {
+      if (me.nick !== player || !sessionAuthHash) throw new Error("account");
     }
-    try {
-      var accts;
-      var all;
-      if (rankGame === "all") {
-        var overallData = await Promise.all([
-          withTimeout(Db.listAccounts(), 8000),
-          withTimeout(Db.getGames(), 8000)
-        ]);
-        accts = overallData[0];
-        all = overallData[1];
-      } else {
-        accts = await withTimeout(Db.listAccounts(), 8000);
-      }
-      var accSet = {};
-      accts.forEach(function (a) { accSet[a.nickname] = 1; });
-      window.__accSet = accSet;
-      if (rankGame === "all") {
-        var byType = {};
-        ranks.forEach(function (id) { byType[id] = []; });
-        all.forEach(function (g) { var t = g.game || "omok"; if (byType[t]) byType[t].push(g); });
-        window.__gamesAll = byType;
-        window.__games = all;
-      } else {
-        window.__games = await withTimeout(Db.getGamesByType(rankGame), 8000);
-        window.__gamesAll = null;
-      }
-      rankSeasons = seasonsFrom(window.__games);
-      rankSeasonIdx = rankSeasons.length - 1;
-      renderSeason();
-    } catch (e) {
-      if (!$("rank-modal").classList.contains("hidden") &&
-          !(rankGame === "all" && rankTab === "holdem")) {
-        $("rank-list").innerHTML = '<p class="players-hint">불러오지 못했어요. 잠시 후 다시 눌러 주세요.</p>';
-      }
+    function daily(id, day, signal) {
+      valid();
+      var animal = id === "animal";
+      var params = animal ? {p_action: "board", p_day: day} : {p_day: day};
+      return withTimeout(dailyRequestRpc(animal ? "animal_pang" : "food_hunt_standings", params, signal), 9000);
     }
+    async function season(id, key) {
+      valid();
+      if (!accounts) accounts = withTimeout(Db.listAccounts(), 8000).then(function (rows) {
+        return new Set(rows.map(function (a) { return a.nickname; }));
+      }).catch(function (error) { accounts = null; throw error; });
+      if (!seasonData.has(id) || key == null) seasonData.set(id, withTimeout(Db.getGamesByType(id), 8000));
+      var result;
+      try { result = await Promise.all([accounts, seasonData.get(id)]); }
+      catch (error) { seasonData.delete(id); throw error; }
+      var games = result[1], seasons = seasonsFrom(games);
+      var index = seasons.findIndex(function (s) { return s.key === key; });
+      if (index < 0) index = seasons.length - 1;
+      var s = seasons[index], stats = computeSeasonRank(games, s, result[0]);
+      var rows = stats.ranked.concat(stats.provisional).map(function (r, i) {
+        return Object.assign({}, r, { place: i < stats.ranked.length ? i + 1 : 0 });
+      });
+      var changes = ratingDeltaMap(games, s);
+      var matches = games.filter(function (g) {
+        return (g.white === player || g.black === player) && gameInSeason(g, s);
+      }).map(function (g) {
+        var color = g.black === player ? "black" : "white";
+        return { opp: color === "black" ? g.white : g.black,
+          result: g.winner === "draw" ? "무" : g.winner === color ? "승" : "패",
+          day: new Date(g.created_at).toLocaleDateString("ko-KR"),
+          delta: changes[g.id] ? changes[g.id][color] : 0 };
+      });
+      return { rows: rows, seasons: seasons, index: index, games: games, matches: matches };
+    }
+    async function assets() {
+      valid();
+      var result = await withTimeout(Db.getHoldemAssetRanking({ nick: me.nick, hash: sessionAuthHash }), 9000);
+      if (!result || !result.ok || !result.ranking) throw new Error("ranking");
+      function normalize(row) {
+        var item = normalizeHoldemAssetRankingRow(row);
+        return item && {nick: item.nickname, score: item.totalAssets, place: item.rank, net: item.todayNet};
+      }
+      var ranking = result.ranking;
+      return {rows: ranking.rows.map(normalize).filter(Boolean), viewer: normalize(ranking.viewer), total: Number(ranking.totalPlayers)};
+    }
+    async function assetDetail(targetNick) {
+      valid();
+      var result = await withTimeout(Db.getHoldemAssetRankingDetail({
+        nick: me.nick, hash: sessionAuthHash
+      }, targetNick), 9000);
+      var detail = result && result.ok && normalizeHoldemAssetRankingDetail(result.detail);
+      if (!detail) throw new Error("ranking_detail");
+      return detail;
+    }
+    async function foodHistory(b, signal) {
+      if (options.food) return options.food;
+      // Daily play creates a board. Outside the game only call the read-only standings RPC.
+      var history = [], row = b;
+      for (var i = 0; i < 10 && !signal.aborted; i++) {
+        var mine = row === b ? b.self : row.people.find(function (p) { return p.nickname === player; });
+        if (mine && mine.place) history.push({day: row.day, score: mine.tries, place: mine.place});
+        if (!row.previous || row.previous >= row.day || i === 9) break;
+        row = await daily("food", row.previous, signal);
+      }
+      return {history: history};
+    }
+    function mayShare(id) {
+      return !options.canShare || id !== game || options.canShare();
+    }
+    async function share(b, send, signal) {
+      valid();
+      if (!mayShare(b.id) || b.today !== b.day || !b.self || !b.self.place) throw new Error("day");
+      var animal = b.id === "animal";
+      var params = animal ? {
+        p_day: b.day, p_action: send ? "share" : "board", p_run: null,
+        p_stats: send ? {tries: b.self.tries, best: b.self.score} : null
+      } : {p_day: b.day, p_send: send === true};
+      var result = await withTimeout(dailyRequestRpc(animal ? "animal_pang" : "food_hunt_share", params, signal), 9000);
+      if (game === b.id && options.onShare) options.onShare(result);
+      return result;
+    }
+    RankHub.open(game, {
+      nick: player, visible: canSeeGame, daily: daily, season: season, assets: assets,
+      foodHistory: foodHistory, share: share, mayShare: mayShare,
+      assetDetail: assetDetail, renderAssets: renderHoldemAssetRankingDetail,
+      detail: function (b, nick) {
+        rankGame = b.id;
+        detailSeason = b.seasons[b.index];
+        detailGames = b.games;
+        return showPlayerDetail(nick);
+      }
+    }, options.day);
   }
   function withTimeout(p, ms) {
     return Promise.race([
@@ -4756,163 +4754,14 @@
       new Promise(function (_res, rej) { setTimeout(function () { rej(new Error("timeout")); }, ms); })
     ]);
   }
-  function computeSeasonRank(games, s) {
+  function computeSeasonRank(games, s, accounts) {
     var sg = (games || []).filter(function (g) { return gameInSeason(g, s); });
-    var stats = aggregate(sg).filter(function (st) { return window.__accSet && window.__accSet[st.nick]; });
+    var stats = aggregate(sg).filter(function (st) { return accounts.has(st.nick); });
     var ranked = stats.filter(function (st) { return st.games >= RANK_MIN_GAMES; })
       .sort(function (a, b) { return b.score - a.score || b.rate - a.rate; });
     var provisional = stats.filter(function (st) { return st.games < RANK_MIN_GAMES; })
       .sort(function (a, b) { return b.score - a.score; });
     return { ranked: ranked, provisional: provisional };
-  }
-  function lobbyHoldemRankingVisible() {
-    var modal = $("rank-modal");
-    return !!modal && !modal.classList.contains("hidden") &&
-      rankGame === "all" && rankTab === "holdem";
-  }
-  function renderLobbyHoldemRankingStatus(message) {
-    var list = $("rank-list");
-    if (!list) return;
-    list.innerHTML = '<p class="players-hint">' + esc(message) + '</p>';
-  }
-  function bindLobbyHoldemRankingRows() {
-    var list = $("rank-list");
-    if (!list) return;
-    var rows = list.querySelectorAll("[data-lobby-holdem-rank-nick]");
-    for (var i = 0; i < rows.length; i++) {
-      rows[i].addEventListener("click", function () {
-        var targetNick = this.getAttribute("data-lobby-holdem-rank-nick");
-        $("rank-modal").classList.add("hidden");
-        openHoldemAssetRanking(targetNick);
-      });
-    }
-  }
-  function renderLobbyHoldemRanking(ranking) {
-    ranking = ranking && typeof ranking === "object" ? ranking : {};
-    var rows = (Array.isArray(ranking.rows) ? ranking.rows : [])
-      .map(normalizeHoldemAssetRankingRow)
-      .filter(Boolean);
-    var viewer = normalizeHoldemAssetRankingRow(ranking.viewer);
-    var totalPlayers = Math.max(rows.length, Math.floor(Number(ranking.totalPlayers) || 0));
-    var minHands = Math.max(1, Math.floor(Number(ranking.minHands) || 5));
-    var mineHtml = viewer
-      ? '<div class="holdem-asset-ranking-mine">' +
-        '<span>내 순위</span><strong>' + esc(viewer.rank + "위" +
-        (totalPlayers ? " / " + totalPlayers + "명" : "")) + '</strong>' +
-        '<small>총자산 ' + esc(formatHoldemAsset(viewer.totalAssets)) + '</small></div>'
-      : "";
-    var rowsHtml = rows.length
-      ? rows.map(function (row) {
-        var isMe = row.nickname === me.nick;
-        return '<button class="holdem-asset-ranking-row' + (isMe ? ' is-me' : '') +
-          '" type="button" data-lobby-holdem-rank-nick="' + esc(row.nickname) +
-          '" role="listitem">' +
-          holdemAssetRankingPositionHtml(row.rank) +
-          '<span class="holdem-asset-ranking-player"><strong>' + esc(row.nickname) +
-          (isMe ? '<i class="holdem-asset-ranking-me-tag">나</i>' : '') + '</strong>' +
-          holdemAssetRankingTodayNetHtml(row.todayNet) + '</span>' +
-          '<strong class="holdem-asset-ranking-assets">' +
-          esc(formatHoldemAsset(row.totalAssets)) + '</strong></button>';
-      }).join("")
-      : '<p class="holdem-asset-ranking-status">아직 홀덤 자산 기록이 없습니다.</p>';
-    $("rank-list").innerHTML = '<section class="rank-lobby-holdem">' + mineHtml +
-      '<div class="holdem-asset-ranking-columns" aria-hidden="true">' +
-      '<span>순위</span><span>플레이어</span><span>총자산</span></div>' +
-      '<div class="holdem-asset-ranking-list" role="list">' + rowsHtml + '</div>' +
-      '<p class="holdem-asset-ranking-note">' + minHands +
-      '핸드 이상 진행한 플레이어의 총자산 순위입니다.</p></section>';
-    bindLobbyHoldemRankingRows();
-  }
-  function loadLobbyHoldemRanking() {
-    if (lobbyHoldemRankingCache) {
-      renderLobbyHoldemRanking(lobbyHoldemRankingCache);
-      return;
-    }
-    renderLobbyHoldemRankingStatus("홀덤 자산 랭킹을 불러오는 중입니다.");
-    if (lobbyHoldemRankingPending) return;
-    if (!window.Db || typeof Db.getHoldemAssetRanking !== "function" ||
-        !me.nick || !sessionAuthHash) {
-      renderLobbyHoldemRankingStatus("홀덤 자산 랭킹을 불러올 수 없습니다.");
-      return;
-    }
-    lobbyHoldemRankingPending = true;
-    var requestSeq = ++lobbyHoldemRankingRequestSeq;
-    Promise.resolve(Db.getHoldemAssetRanking({
-      nick: me.nick,
-      hash: sessionAuthHash
-    })).then(function (result) {
-      if (requestSeq !== lobbyHoldemRankingRequestSeq) return;
-      lobbyHoldemRankingPending = false;
-      if (!result || !result.ok || !result.ranking) {
-        if (lobbyHoldemRankingVisible()) {
-          renderLobbyHoldemRankingStatus("홀덤 자산 랭킹을 불러오지 못했습니다.");
-        }
-        return;
-      }
-      lobbyHoldemRankingCache = result.ranking;
-      if (lobbyHoldemRankingVisible()) renderLobbyHoldemRanking(result.ranking);
-    }, function () {
-      if (requestSeq !== lobbyHoldemRankingRequestSeq) return;
-      lobbyHoldemRankingPending = false;
-      if (lobbyHoldemRankingVisible()) {
-        renderLobbyHoldemRankingStatus("홀덤 자산 랭킹을 불러오지 못했습니다.");
-      }
-    });
-  }
-  function renderRankTabs() {
-    var tabs = $("rank-tabs"); if (!tabs) return;
-    tabs.innerHTML = lobbyRankGames().map(function (id) {
-      var label = id === "holdem" ? "홀덤" : gameName(id);
-      return '<button class="rtab" data-g="' + esc(id) + '">' + esc(label) + '</button>';
-    }).join("");
-    var tbtns = tabs.querySelectorAll(".rtab");
-    for (var i = 0; i < tbtns.length; i++) {
-      tbtns[i].addEventListener("click", function () { rankTab = this.getAttribute("data-g"); renderSeason(); });
-    }
-  }
-  function renderSeason() {
-    var s = rankSeasons[rankSeasonIdx]; if (!s) return;
-    var isCur = (s.key === currentSeason().key);
-    $("rank-title").textContent = rankTitle();
-    $("rank-detail").classList.add("hidden");
-    $("rank-list").classList.remove("hidden");
-    var tabs = $("rank-tabs");
-    if (rankGame === "all") {
-      if (tabs) {
-        renderRankTabs();
-        tabs.classList.remove("hidden");
-        var tbtns = tabs.querySelectorAll(".rtab");
-        for (var i = 0; i < tbtns.length; i++) tbtns[i].classList.toggle("active", tbtns[i].getAttribute("data-g") === rankTab);
-      }
-      if (rankTab === "holdem") {
-        if ($("rank-season")) $("rank-season").style.display = "none";
-        if ($("rank-info-btn")) $("rank-info-btn").classList.add("hidden");
-        loadLobbyHoldemRanking();
-        return;
-      }
-    } else if (tabs) {
-      tabs.classList.add("hidden");
-    }
-    if ($("rank-info-btn")) $("rank-info-btn").classList.remove("hidden");
-    if ($("rank-season")) $("rank-season").style.display = "";
-    renderSeasonBar(s, isCur);
-    if (rankGame === "all") {
-      var r = computeSeasonRank((window.__gamesAll || {})[rankTab], s);
-      renderRank(r.ranked, r.provisional);
-    } else {
-      var r2 = computeSeasonRank(window.__games, s);
-      renderRank(r2.ranked, r2.provisional);
-    }
-  }
-  function renderSeasonBar(s, isCur) {
-    var bar = $("rank-season"); if (!bar) return;
-    var canPrev = rankSeasonIdx > 0, canNext = rankSeasonIdx < rankSeasons.length - 1;
-    bar.innerHTML = '<button class="season-nav" id="season-prev"' + (canPrev ? '' : ' disabled') + '>◀</button>'
-      + '<div class="season-label"><span class="season-num">시즌 ' + s.snum + '</span>'
-      + '<span class="season-sub ' + (isCur ? 'cur' : '') + '">' + s.label + ' · ' + (isCur ? '이번 시즌' : '지난 시즌') + '</span></div>'
-      + '<button class="season-nav" id="season-next"' + (canNext ? '' : ' disabled') + '>▶</button>';
-    if (canPrev) $("season-prev").addEventListener("click", function () { rankSeasonIdx--; renderSeason(); });
-    if (canNext) $("season-next").addEventListener("click", function () { rankSeasonIdx++; renderSeason(); });
   }
   var ELO_START = 1000, ELO_K = 32, RANK_MIN_GAMES = 5;
   function ratingDeltaMap(games, season) {
@@ -4953,44 +4802,6 @@
       return s;
     });
   }
-  function rankRowHtml(s, mark, prov) {
-    var meMark = (s.nick === me.nick) ? '<span class="rk-me">나</span>' : '';
-    var rec = s.w + '승 ' + s.l + '패' + (s.d ? ' ' + s.d + '무' : '') + ' · 승률 ' + s.rate + '%';
-    return '<div class="rrow' + (prov ? ' prov' : '') + '" data-nick="' + esc(s.nick) + '">'
-      + '<span class="rk-rank">' + mark + '</span>'
-      + '<span class="rk-name"><span class="rk-nick">' + esc(s.nick) + meMark + '</span><span class="rk-rec">' + rec + '</span></span>'
-      + '<span class="rk-score' + (prov ? ' prov' : '') + '">' + s.score + '</span>'
-      + '</div>';
-  }
-  function rankListHtml(ranked, provisional) {
-    if (!ranked.length && !provisional.length) return '<p class="players-hint">아직 기록된 대국이 없어요. 한 판 두면 여기 올라옵니다!</p>';
-    var medals = ["gold", "silver", "bronze"];
-    var unit = "판";
-    var html = "";
-    if (ranked.length) {
-      ranked.forEach(function (s, i) {
-        var mark = i < 3 ? '<span class="rk-medal ' + medals[i] + '">' + (i + 1) + '</span>' : '<span class="rk-num">' + (i + 1) + '</span>';
-        html += rankRowHtml(s, mark, false);
-      });
-    } else {
-      html += '<p class="players-hint">아직 ' + RANK_MIN_GAMES + unit + ' 이상 둔 사람이 없어요. ' + RANK_MIN_GAMES + unit + ' 채우면 순위에 올라옵니다!</p>';
-    }
-    if (provisional.length) {
-      html += '<div class="prov-divider"><span class="prov-title">배치 중</span><span class="prov-note">' + RANK_MIN_GAMES + unit + ' 채우면 순위 등록</span></div>';
-      provisional.forEach(function (s) {
-        html += rankRowHtml(s, '<span class="rk-prov">' + s.games + '/' + RANK_MIN_GAMES + '</span>', true);
-      });
-    }
-    return html;
-  }
-  function bindRankRows() {
-    var rows = $("rank-list").querySelectorAll(".rrow");
-    for (var i = 0; i < rows.length; i++) rows[i].addEventListener("click", function () { showPlayerDetail(this.getAttribute("data-nick")); });
-  }
-  function renderRank(ranked, provisional) {
-    $("rank-list").innerHTML = rankListHtml(ranked, provisional);
-    bindRankRows();
-  }
   function fmtDate(iso) {
     if (!iso) return "";
     var d = new Date(iso);
@@ -5010,18 +4821,15 @@
   }
   async function showPlayerDetail(nick) {
     var tok = ++detailToken;
-    var s = rankSeasons[rankSeasonIdx];
-    var src = (rankGame === "all") ? ((window.__gamesAll || {})[rankTab] || []) : (window.__games || []);
+    var s = detailSeason;
+    var src = detailGames;
     var games = src.filter(function (g) { return (g.black === nick || g.white === nick) && (!s || gameInSeason(g, s)); });
-    $("rank-list").classList.add("hidden");
-    if ($("rank-tabs")) $("rank-tabs").classList.add("hidden");
-    if ($("rank-season")) $("rank-season").style.display = "none";
     var box = $("rank-detail");
     box.classList.remove("hidden");
-    $("rank-title").textContent = nick + " 전적" + (s ? " · " + s.label : "");
+    $("rg-pop-title").textContent = nick + " 전적" + (s ? " · " + s.label : "");
     var deltaMap = ratingDeltaMap(src, s);
     var moveSet = await movesetFor(games);
-    if (tok !== detailToken) return;
+    if (tok !== detailToken || !box.isConnected) return;
     var html = '<button class="btn-flat rank-back">← 목록</button>' + (me.isAdmin ? '<button class="rank-edit-btn">편집</button>' : '');
     if (!games.length) html += '<p class="players-hint">기록이 없어요.</p>';
     else {
@@ -5048,8 +4856,7 @@
     }
     box.innerHTML = html;
     box.querySelector(".rank-back").addEventListener("click", function () {
-      box.classList.add("hidden");
-      renderSeason();
+      RankHub.close();
     });
     bindReplayBtns(box);
     bindDelBtns(box);
@@ -5099,8 +4906,8 @@
   }
   async function showHeadToHead(nick, opp) {
     var tok = ++detailToken;
-    var s = rankSeasons[rankSeasonIdx];
-    var src = (rankGame === "all") ? ((window.__gamesAll || {})[rankTab] || []) : (window.__games || []);
+    var s = detailSeason;
+    var src = detailGames;
     var games = src.filter(function (g) {
       return (((g.black === nick && g.white === opp) || (g.black === opp && g.white === nick))) && (!s || gameInSeason(g, s));
     });
@@ -5110,9 +4917,9 @@
       if (g.winner === "draw") draw++; else if (g.winner === myColor) win++; else lose++;
     });
     var box = $("rank-detail");
-    $("rank-title").textContent = "맞대결";
+    $("rg-pop-title").textContent = "맞대결";
     var moveSet = await movesetFor(games);
-    if (tok !== detailToken) return;
+    if (tok !== detailToken || !box.isConnected) return;
     var html = '<button class="btn-flat rank-back">← ' + esc(nick) + ' 전적</button>' + (me.isAdmin ? '<button class="rank-edit-btn">편집</button>' : '');
     html += '<div class="h2h-score"><span class="h2h-side">' + esc(nick) + '</span>'
       + '<span class="h2h-nums"><b class="h2h-w">' + win + '</b><span class="h2h-sep">:</span><b class="h2h-l">' + lose + '</b></span>'
@@ -5154,6 +4961,7 @@
     var cv = $("replay-canvas"); if (cv) replayCtx = cv.getContext("2d");
     var wtxt = g.winner === "draw" ? "무승부" : ((g.winner === "black" ? g.black : g.white) + "님 승리");
     $("replay-title").textContent = "흑 " + g.black + " vs 백 " + g.white + " · " + wtxt;
+    if ($("dng-rank").open) RankHub.exit();
     openModal("replay-modal");
     renderReplay();
   }
@@ -6410,8 +6218,6 @@
     open: openHoldemAssetRecordDialog,
     close: closeHoldemAssetRecordDialog
   };
-  var holdemAssetRankingRequestSeq = 0;
-  var holdemAssetRankingDetailSeq = 0;
   function normalizeHoldemAssetRankingRow(value) {
     if (!value || typeof value !== "object") return null;
     var nickname = String(value.nickname || "").trim().slice(0, 40);
@@ -6435,12 +6241,6 @@
           ? " is-medal is-bronze"
           : "";
     return '<span class="holdem-asset-ranking-position' + medalClass + '">' + rank + '</span>';
-  }
-  function holdemAssetRankingTodayNetHtml(todayNet) {
-    var amount = Math.floor(Number(todayNet) || 0);
-    if (!amount) return '<small>오늘 손익 0원</small>';
-    return '<small class="' + (amount > 0 ? "is-plus" : "is-minus") + '">' +
-      '오늘 손익 ' + (amount > 0 ? "+" : "-") + formatHoldemAsset(Math.abs(amount)) + '</small>';
   }
   function signedHoldemAssetHtml(value) {
     var amount = Math.floor(Number(value) || 0);
@@ -6517,38 +6317,11 @@
       (handName ? '<em>' + esc(handName) + '</em>' : '<em>공개된 족보 없음</em>') +
       '</span>';
   }
-  function setHoldemAssetRankingView(view) {
-    var dialog = document.querySelector(".holdem-asset-ranking-dialog");
-    var detailMode = view === "detail";
-    if (dialog) dialog.classList.toggle("is-detail", detailMode);
-    if ($("holdem-asset-ranking-title")) {
-      $("holdem-asset-ranking-title").textContent = detailMode ? "플레이어 기록" : "자산 랭킹";
-    }
-  }
-  function backToHoldemAssetRankingList() {
-    setHoldemAssetRankingView("list");
-    var detail = $("holdem-asset-ranking-detail");
-    if (detail) {
-      detail.classList.add("hidden");
-      detail.innerHTML = "";
-    }
-  }
-  function holdemAssetRankingBackHtml() {
-    return '<div class="holdem-asset-ranking-detail-nav">' +
-      '<button type="button" data-holdem-ranking-back>← 랭킹</button>' +
-      '<span>상세 기록</span></div>';
-  }
   function renderHoldemAssetRankingDetail(detail) {
     detail = normalizeHoldemAssetRankingDetail(detail);
     var box = $("holdem-asset-ranking-detail");
     if (!box) return;
-    setHoldemAssetRankingView("detail");
-    if (!detail) {
-      box.classList.remove("hidden");
-      box.innerHTML = holdemAssetRankingBackHtml() +
-        '<p class="holdem-asset-ranking-status">최근 기록을 불러오지 못했습니다.</p>';
-      return;
-    }
+    if (!detail) return;
     var recordedSince = holdemRankingRecordedSince(detail.recordedSince);
     var ledgerNote = '<div class="holdem-asset-ranking-ledger-note">' +
       '<span>시작 지급 ' + esc(formatHoldemAsset(detail.initialGrantTotal)) +
@@ -6582,7 +6355,7 @@
       }).join("")
       : '<p class="holdem-asset-ranking-status">아직 완료된 게임 기록이 없습니다.</p>';
     box.classList.remove("hidden");
-    box.innerHTML = holdemAssetRankingBackHtml() +
+    box.innerHTML =
       '<div class="holdem-asset-ranking-detail-hero">' +
       holdemAssetRankingPositionHtml(detail.rank) +
       '<div><small>PLAYER</small><strong>' + esc(detail.nickname) + '</strong>' +
@@ -6600,129 +6373,6 @@
       '</div>' + ledgerNote +
       '<div class="holdem-asset-ranking-session-title">최근 10개 경기 구간</div>' +
       sessionsHtml;
-  }
-  function showHoldemAssetRankingDetailStatus(message) {
-    var box = $("holdem-asset-ranking-detail");
-    if (!box) return;
-    setHoldemAssetRankingView("detail");
-    box.classList.remove("hidden");
-    box.innerHTML = holdemAssetRankingBackHtml() +
-      '<p class="holdem-asset-ranking-status">' + esc(message) + '</p>';
-  }
-  function loadHoldemAssetRankingDetail(targetNick) {
-    targetNick = String(targetNick || "").trim().slice(0, 40);
-    if (!targetNick) return;
-    var requestSeq = ++holdemAssetRankingDetailSeq;
-    showHoldemAssetRankingDetailStatus("최근 기록을 불러오는 중입니다.");
-    if (!window.Db || typeof Db.getHoldemAssetRankingDetail !== "function" ||
-        !me.nick || !sessionAuthHash) {
-      showHoldemAssetRankingDetailStatus("최근 기록을 불러올 수 없습니다.");
-      return;
-    }
-    Promise.resolve(Db.getHoldemAssetRankingDetail({
-      nick: me.nick,
-      hash: sessionAuthHash
-    }, targetNick)).then(function (result) {
-      if (requestSeq !== holdemAssetRankingDetailSeq) return;
-      if (!result || !result.ok || !result.detail) {
-        showHoldemAssetRankingDetailStatus("최근 기록이 아직 없습니다.");
-        return;
-      }
-      renderHoldemAssetRankingDetail(result.detail);
-    }, function () {
-      if (requestSeq !== holdemAssetRankingDetailSeq) return;
-      showHoldemAssetRankingDetailStatus("최근 기록을 불러오지 못했습니다.");
-    });
-  }
-  function renderHoldemAssetRanking(ranking) {
-    ranking = ranking && typeof ranking === "object" ? ranking : {};
-    var rows = (Array.isArray(ranking.rows) ? ranking.rows : [])
-      .map(normalizeHoldemAssetRankingRow)
-      .filter(Boolean);
-    var viewer = normalizeHoldemAssetRankingRow(ranking.viewer);
-    var totalPlayers = Math.max(rows.length, Math.floor(Number(ranking.totalPlayers) || 0));
-    var mine = $("holdem-asset-ranking-mine");
-    if (mine) mine.classList.toggle("hidden", !viewer);
-    if (viewer) {
-      if ($("holdem-asset-ranking-mine-rank")) {
-        $("holdem-asset-ranking-mine-rank").textContent =
-          viewer.rank + "위" + (totalPlayers ? " / " + totalPlayers + "명" : "");
-      }
-      if ($("holdem-asset-ranking-mine-assets")) {
-        $("holdem-asset-ranking-mine-assets").textContent =
-          "총자산 " + formatHoldemAsset(viewer.totalAssets);
-      }
-    }
-    var detail = $("holdem-asset-ranking-detail");
-    if (detail) detail.classList.add("hidden");
-    setHoldemAssetRankingView("list");
-    var list = $("holdem-asset-ranking-list");
-    if (!list) return;
-    if (!rows.length) {
-      list.innerHTML = '<p class="holdem-asset-ranking-status">아직 홀덤 자산 기록이 없습니다.</p>';
-      return;
-    }
-    list.innerHTML = rows.map(function (row) {
-      var isMe = row.nickname === me.nick;
-      return '<button class="holdem-asset-ranking-row' + (isMe ? ' is-me' : '') +
-        '" type="button" data-holdem-rank-nick="' + esc(row.nickname) + '" role="listitem">' +
-        holdemAssetRankingPositionHtml(row.rank) +
-        '<span class="holdem-asset-ranking-player"><strong>' + esc(row.nickname) +
-        (isMe ? '<i class="holdem-asset-ranking-me-tag">나</i>' : '') + '</strong>' +
-        holdemAssetRankingTodayNetHtml(row.todayNet) + '</span>' +
-        '<strong class="holdem-asset-ranking-assets">' + formatHoldemAsset(row.totalAssets) + '</strong>' +
-        '</button>';
-    }).join("");
-  }
-  function showHoldemAssetRankingStatus(message) {
-    var mine = $("holdem-asset-ranking-mine");
-    if (mine) mine.classList.add("hidden");
-    var list = $("holdem-asset-ranking-list");
-    if (list) list.innerHTML = '<p class="holdem-asset-ranking-status">' + esc(message) + '</p>';
-    var detail = $("holdem-asset-ranking-detail");
-    if (detail) detail.classList.add("hidden");
-    setHoldemAssetRankingView("list");
-  }
-  function closeHoldemAssetRanking() {
-    holdemAssetRankingRequestSeq += 1;
-    holdemAssetRankingDetailSeq += 1;
-    backToHoldemAssetRankingList();
-    var backdrop = $("holdem-asset-ranking-backdrop");
-    if (!backdrop) return;
-    backdrop.classList.add("hidden");
-    backdrop.setAttribute("aria-hidden", "true");
-  }
-  function openHoldemAssetRanking(targetNick) {
-    targetNick = String(targetNick || "").trim().slice(0, 40);
-    var backdrop = $("holdem-asset-ranking-backdrop");
-    if (!backdrop) return;
-    backdrop.classList.remove("hidden");
-    backdrop.setAttribute("aria-hidden", "false");
-    backToHoldemAssetRankingList();
-    showHoldemAssetRankingStatus("랭킹을 불러오는 중입니다.");
-    var requestSeq = ++holdemAssetRankingRequestSeq;
-    if (!window.Db || typeof Db.getHoldemAssetRanking !== "function" ||
-        !me.nick || !sessionAuthHash) {
-      showHoldemAssetRankingStatus("랭킹을 불러올 수 없습니다. 잠시 후 다시 시도해주세요.");
-      return;
-    }
-    Promise.resolve(Db.getHoldemAssetRanking({
-      nick: me.nick,
-      hash: sessionAuthHash
-    })).then(function (result) {
-      var currentBackdrop = $("holdem-asset-ranking-backdrop");
-      if (requestSeq !== holdemAssetRankingRequestSeq || !currentBackdrop ||
-          currentBackdrop.classList.contains("hidden")) return;
-      if (!result || !result.ok || !result.ranking) {
-        showHoldemAssetRankingStatus("랭킹을 불러오지 못했습니다. 잠시 후 다시 시도해주세요.");
-        return;
-      }
-      renderHoldemAssetRanking(result.ranking);
-      if (targetNick) loadHoldemAssetRankingDetail(targetNick);
-    }, function () {
-      if (requestSeq !== holdemAssetRankingRequestSeq) return;
-      showHoldemAssetRankingStatus("랭킹을 불러오지 못했습니다. 잠시 후 다시 시도해주세요.");
-    });
   }
   function renderHoldemWalletControls(mode) {
     var availableBalance = holdemWalletProfile &&
@@ -7726,13 +7376,13 @@
     var rbtns = document.querySelectorAll("#menu-rules [data-rules]");
     for (var rb = 0; rb < rbtns.length; rb++) rbtns[rb].addEventListener("click", function () { $("menu-modal").classList.add("hidden"); showRules(this.getAttribute("data-rules")); });
     $("rank-btn").addEventListener("click", function () { openRank("omok"); });
-    $("rank-info-btn").addEventListener("click", function () { renderRankInfo(); openModal("rank-info-modal"); });
+    $("menu-rank-btn").addEventListener("click", function () {
+      openRank(curGame === "holdem" ? "holdem" : curRoomGame || curGame || "all");
+    });
     $("alk-rank-btn").addEventListener("click", function () { openRank(curRoomGame === "alk_terr" ? "alk_terr" : "alk"); });
     $("alk-map-gallery-btn").addEventListener("click", openAlkMapGallery);
     $("alk-map-random-btn").addEventListener("click", requestAlkRandomMode);
     $("alk-map-dialog-action").addEventListener("click", confirmAlkMapStart);
-    var rtabs = document.querySelectorAll("#rank-tabs .rtab");
-    for (var rt = 0; rt < rtabs.length; rt++) rtabs[rt].addEventListener("click", function () { rankTab = this.getAttribute("data-g"); renderSeason(); });
     $("confirm-place").addEventListener("click", confirmPlace);
     $("center-btn").addEventListener("click", onCenterBtn);
     var swapBtn = $("swap-btn");
@@ -7948,18 +7598,6 @@
     $("holdem-asset-record-close").addEventListener("click", closeHoldemAssetRecordDialog);
     $("holdem-asset-record-backdrop").addEventListener("click", function (event) {
       if (event.target === this) closeHoldemAssetRecordDialog();
-    });
-    $("holdem-asset-ranking-close").addEventListener("click", closeHoldemAssetRanking);
-    $("holdem-asset-ranking-backdrop").addEventListener("click", function (event) {
-      if (event.target === this) closeHoldemAssetRanking();
-    });
-    $("holdem-asset-ranking-list").addEventListener("click", function (event) {
-      var row = event.target.closest("[data-holdem-rank-nick]");
-      if (!row || !this.contains(row)) return;
-      loadHoldemAssetRankingDetail(row.getAttribute("data-holdem-rank-nick"));
-    });
-    $("holdem-asset-ranking-detail").addEventListener("click", function (event) {
-      if (event.target.closest("[data-holdem-ranking-back]")) backToHoldemAssetRankingList();
     });
     $("create-holdem-mode").addEventListener("click", function (event) {
       var card = event.target.closest("[data-holdem-mode]");

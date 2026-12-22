@@ -6,7 +6,9 @@
 ## 파일별 역할
 | 파일 | 역할 |
 |------|------|
-| `index.html` | 화면 3개(로비·오목방·알까기방) + 모달들(메뉴/규칙/랭킹/참가자/방만들기/관리자…) |
+| `index.html` | 로그인, 대기실, 각 게임방, 공통 대화상자 |
+| `rank-hub.js`, `rank-hub.css` | 전체 랭킹 `#dng-rank`의 탭·한눈에·내 기록·날짜·공유 UI. `game.js`의 `openRank`가 조회와 공유를 연결한다. |
+| `animal-pang/core.js` | 동물팡 판 계산 및 날짜별 동물 선택. [캐릭터 파일과 제작 기록](assets/character-prompts.md) |
 | `styles.css` | 전체 스타일 |
 | `config.js` | Supabase URL·공개키·채널(`ROOM: "main"`) |
 | `sb.js` | Supabase 클라이언트 생성(`window.SB`) |

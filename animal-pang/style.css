@@ -1064,8 +1064,7 @@
   transform: rotate(14deg);
 }
 /* A native modal keeps the illustrated guide above the board and traps focus. */
-#pang-day .manual,
-#pang-day .ranking {
+#pang-day .manual {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -1735,326 +1734,6 @@ button:disabled {
   background: #f3612a;
   color: white;
 }
-/* Keep the date and sharing controls in reach even on a busy day. */
-#pang-day .rank-frame {
-  container-type: inline-size;
-  width: min(100%, 540px);
-  padding: 0 clamp(12px, 4vw, 22px);
-  height: 100%;
-  margin: auto;
-  display: flex;
-  flex-direction: column;
-  font-size: clamp(16px, 4.2vw, 19px);
-  text-align: left;
-  font-variant-numeric: tabular-nums;
-}
-#pang-day .rank-head,
-#pang-day .rank-head h3,
-#pang-day .days,
-#pang-day .rank-calendar,
-#pang-day .rank-label,
-#pang-day .rank-switch {
-  display: flex;
-  align-items: center;
-}
-#pang-day .rank-head {
-  min-height: clamp(55px,8.2dvh,75px);
-  justify-content: space-between;
-}
-#pang-day .rank-head h3 {
-  font: 900 clamp(23px,7.5cqw,32px)/1.2 DongnePoster,"Malgun Gothic",sans-serif;
-  margin: 0 auto 0 0;
-  white-space: nowrap;
-}
-#pang-day .rank-head h3 svg { width: 1.22em; margin-right: 7px; }
-#pang-day .rank-head h3 span { color: #db4814; margin-left: .19em; }
-#pang-day .rank-head button, #pang-day .days button { min-height: 44px; min-width: 44px; gap: 3px; }
-#pang-day .rank-head .close { padding-left: 9px; }
-#pang-day .rank-head button svg, #pang-day .days svg {
-  width: 23px;
-  height: 23px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-#pang-day .days {
-  justify-content: space-between;
-  background: white;
-  border: 1.5px solid #dbcbbb;
-  border-radius: 15px;
-  margin: 0 0 12px;
-}
-#pang-day .rank-calendar {
-  flex: 1;
-  position: relative;
-  justify-content: center;
-  gap: 6px;
-  height: 44px;
-  min-width: 0;
-  font-weight: 900;
-}
-#pang-day .rank-calendar svg { color: #bc4216; width: 1.2em; }
-#pang-day .rank-calendar:focus-within { outline: 2px solid #14736d; border-radius: 6px; }
-#pang-day .days input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  opacity: 0;
-  font-size: 16px;
-}
-#pang-day .days input::-webkit-calendar-picker-indicator {
-  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; cursor: pointer;
-}
-#pang-day .days .rank-today { color: #ad3a10; padding-right: 9px; }
-#pang-day .rank-status { color: #9b390e; margin: 8px 0; text-align: center; }
-#pang-day .rank-status:empty { display: none; }
-#pang-day .rank-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding-bottom: 12px;
-  scrollbar-width: thin;
-}
-#pang-day .rank-card {
-  border-radius: 21px;
-  background: radial-gradient(circle at 91% 100%,#1b6067,transparent 55%),var(--ink);
-  padding: clamp(13px,4cqw,22px) 5%;
-  color: white;
-  display: flex;
-  align-items: center;
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
-}
-#pang-day .rank-copy { min-width: 0; width: 70%; container-type: inline-size; }
-#pang-day .rank-label { gap: 9px; font-size: max(14px,.92em); }
-#pang-day .rank-label b {
-  display: inline-block;
-  border-radius: 8px;
-  background: var(--sun);
-  color: var(--ink);
-  padding: 3px 9px;
-  font-weight: 950;
-}
-#pang-day .rank-best {
-  display: block;
-  font: 900 clamp(23px, 16cqw, 45px)/1.24 DongnePoster,"Malgun Gothic",sans-serif;
-  margin: 7px 0;
-}
-#pang-day .rank-card.wide-score .rank-best { font-size: min(14cqw,42px); }
-#pang-day .rank-card.unranked .rank-best { font-size: clamp(18px,10.4cqw,32px); }
-#pang-day .rank-gap {
-  margin: 0;
-  color: #98f8df;
-  font-size: clamp(14px,7cqw,19px);
-  text-wrap: balance;
-}
-#pang-day .rank-cat {
-  width: min(32%, 138px);
-  position: absolute;
-  right: 2%;
-  bottom: -2%;
-  z-index: -1;
-  aspect-ratio: 1 / 1.18;
-}
-#pang-day .rank-cat .pet {
-  position: absolute;
-  width: 85%;
-  bottom: 2%;
-  left: 7%;
-  transform: rotate(9deg);
-}
-#pang-day .rank-sparks { position: absolute; inset: 0; width: 100%; }
-#pang-day .rank-crown {
-  position: absolute;
-  width: 44%;
-  top: 6%;
-  left: 36%;
-  transform: rotate(12deg);
-  display: none;
-}
-#pang-day .winner .rank-crown { display: block; }
-#pang-day .rank-cat i:not(.pet) {
-  position: absolute;
-  width: 29%;
-  height: 21%;
-  bottom: -3%;
-  left: 12%;
-  border-radius: 50%;
-  background: radial-gradient(ellipse at 45% 20%,#fff9dd,#f7bf78);
-  box-shadow: 0 -2px 4px #6229095e;
-}
-#pang-day .rank-cat i:last-child { left: 63%; }
-#pang-day .rank-switch {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  gap: 5px;
-  background: var(--pap);
-  padding: 10px 0;
-}
-#pang-day .rank-switch button {
-  flex: 1;
-  min-height: 46px;
-  font-size: 1.02em;
-  font-weight: 900;
-  gap: 5px;
-  border-radius: 14px;
-  background: #eee5d9;
-}
-#pang-day .rank-switch button[aria-pressed="true"] {
-  color: white;
-  background: var(--ink);
-}
-#pang-day .rank-group span { font-size: .86em; color: #47606c; }
-#pang-day .rank-group[aria-pressed="true"] span { color: #91f5df; }
-#pang-day .rank-scroll ol {
-  border-radius: 19px;
-  border: 1.5px solid #e5d7c8;
-  overflow: hidden;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  background: #fff;
-}
-#pang-day .score-row, #pang-day .attempt {
-  display: grid;
-  align-items: center;
-  gap: clamp(6px, 2cqw, 12px);
-  padding: 9px 3%;
-  min-height: clamp(59px, 17.5cqw, 78px);
-}
-#pang-day .score-row {
-  grid-template-columns: 2.1em min(11.5cqw,48px) minmax(0,1fr) auto;
-}
-#pang-day .score-row + .score-row, #pang-day .attempt + .attempt { border-top: 1px solid #efe7dd; }
-#pang-day .score-row.self {
-  background: #dff8f0;
-  box-shadow: inset 4px 0 #179777;
-}
-#pang-day .score-info b { overflow-wrap: anywhere; font-weight: 900; }
-#pang-day .rank-scroll small { display: block; color: #526973; font-size: max(13px,.82em); }
-#pang-day .points { letter-spacing: -.04em; white-space: nowrap; font-weight: 950; font-size: 1.07em; }
-#pang-day .self .points { color: #006150; }
-#pang-day .incomplete { color: #626d72; font-size: .91em; }
-#pang-day .position {
-  display: grid;
-  justify-items: center;
-  color: #45606b;
-  font-weight: 900;
-  font-size: .9em;
-}
-#pang-day .position .tie { font-size: 12px; line-height: 1.1; margin-bottom: 3px; }
-#pang-day .position[data-medal] {
-  --coin: #ffcf3f;
-  --edge: #ca7917;
-  --ribbon: #e75021;
-  padding-bottom: 5px;
-}
-#pang-day .position[data-medal="2"] { --coin: #d9e8ef; --edge: #7996ad; --ribbon: #397cba; }
-#pang-day .position[data-medal="3"] { --coin: #ffb180; --edge: #b55b30; --ribbon: #af4029; }
-#pang-day .position[data-medal] b {
-  position: relative;
-  isolation: isolate;
-  width: 1.8em;
-  height: 1.8em;
-  display: grid;
-  place-items: center;
-  color: var(--ink);
-  font-size: 1.14em;
-}
-#pang-day .position[data-medal] b::before, #pang-day .position[data-medal] b::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-}
-#pang-day .position[data-medal] b::before {
-  inset: 62% 12% -23%;
-  background: var(--ribbon);
-  clip-path: polygon(12% 0,88% 0,100% 100%,70% 80%,52% 100%,50% 37%,48% 100%,27% 80%,0 100%);
-}
-#pang-day .position[data-medal] b::after {
-  inset: 0;
-  border-radius: 50%;
-  border: 2px solid var(--edge);
-  box-shadow: inset 0 0 0 2px #ffffff75;
-  background: linear-gradient(135deg,#ffffff99,transparent 52%),var(--coin);
-}
-#pang-day .me, #pang-day .best-tag {
-  display: inline-block;
-  margin-left: 5px;
-  padding: 2px 6px;
-  font-size: 13px;
-  border-radius: 7px;
-  vertical-align: 1px;
-  color: white;
-  background: #08725e;
-}
-#pang-day .rank-empty { text-align: center; padding: 34px 12px; color: #395765; }
-#pang-day .attempt-count { color: #465e6b; font-size: .91em; margin: 5px 0 12px; text-align: center; }
-#pang-day .attempt-count:empty { display: none; }
-#pang-day .attempt { grid-template-columns: 1fr auto; gap: 4px; padding: 12px 5%; }
-#pang-day .attempt small { grid-column: 1/-1; }
-#pang-day .top-run { background: #fff4d0; }
-#pang-day .best-tag { background: #ffd351; color: var(--ink); }
-#pang-day .rank-footer { padding: 9px 3px 14px; }
-#pang-day .rank-footer .share {
-  width: 100%;
-  min-height: 52px;
-  font-weight: 900;
-  font-size: 1.12em;
-  border: 2px solid var(--ink);
-  box-shadow: 2px 3px var(--ink);
-  border-radius: 14px;
-  background: #ffe247;
-  gap: 10px;
-}
-#pang-day .rank-footer .share::before {
-  content: "";
-  width: 23px;
-  height: 21px;
-  background: var(--ink);
-  clip-path: path("M 11 0 C -1 0 -4 12 5 16 L 4 20 L 10 17 C 25 18 26 0 11 0Z");
-}
-@media (max-width: 350px) {
-  #pang-day .rank-frame { font-size: 15px; }
-  #pang-day .rank-calendar { font-size: 14px; }
-  #pang-day .score-row { grid-template-columns: 30px 30px minmax(0,1fr) auto; }
-}
-@media (max-height: 480px) {
-  #pang-day .rank-head { min-height: 44px; }
-  #pang-day .days { margin-bottom: 6px; }
-  #pang-day .rank-footer { padding: 4px 3px 8px; }
-  #pang-day .rank-footer .share { min-height: 44px; }
-}
-@media (min-width: 630px) and (max-height: 510px) {
-  #pang-day .rank-frame,
-  #pang-day .rank-scroll {
-    display: grid;
-    grid-template-columns: minmax(245px,40%) minmax(0,1fr);
-    column-gap: 12px;
-  }
-  #pang-day .rank-frame {
-    width: min(100%,880px);
-    padding: 0 12px;
-    grid-template-rows: auto auto minmax(0,1fr) auto;
-    font-size: 16px;
-  }
-  #pang-day .rank-head h3 { font-size: 21px; }
-  #pang-day .days { margin: 4px 0; }
-  #pang-day .rank-scroll { grid-area: 3 / 1 / 4 / 3; align-content: start; }
-  #pang-day .rank-status { grid-column: 1/-1; }
-  #pang-day .rank-card { grid-row: 1/3; align-self: start; position: sticky; top: 0; padding: 14px 4%; }
-  #pang-day .rank-switch { padding: 0 0 7px; }
-  #pang-day .rank-scroll ol .score-row { grid-template-columns: 32px 36px minmax(0,1fr) auto; min-height: 57px; }
-  #pang-day .rank-switch, #pang-day #pang-ranks, #pang-day #pang-attempts { grid-column: 2; }
-  #pang-day .rank-footer { grid-area: 4 / 1 / 5 / 3; }
-}
 /* Keep the controls in view when phone browser bars reduce the usable height. */
 @media (max-height: 610px) {
   #pang-day {
@@ -2112,4 +1791,25 @@ button:disabled {
 }
 .loading:not([hidden]) ~ * {
   display: none;
+}
+
+/* The two regular rows and the two burst rows are packed together. */
+#pang-day .pet.friend,
+#pang-day.with-reactions :is(.reacting, .celebrating) .pet.friend {
+  background-image: url("friends.webp");
+  background-position: var(--fx) var(--fy);
+  background-size: 700% 400%;
+}
+#pang-day :is(.reacting, .celebrating) .pet.friend,
+#pang-day.with-reactions :is(.reacting, .celebrating) .pet.friend {
+  background-position-y: calc(var(--fy) + 66.666667%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #pang-day .friend.idling {
+    transform-origin: 50% 80%;
+    animation: panda-peek 680ms ease-in-out;
+  }
+  #pang-day :is(.p7, .p10, .p12, .p15, .p17, .p18).idling {
+    animation-name: frog-hop;
+  }
 }

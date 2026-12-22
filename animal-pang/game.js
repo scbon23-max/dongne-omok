@@ -322,13 +322,13 @@ window.AnimalPang = (() => {
         note: "자정을 넘겨도 시작한 날에 기록돼요",
         examples: [
           example(
-            "같은 날엔 몇 번을 해도 <b>같은 시작</b>",
+            "매일 20종 중 <b>6종</b>을 뽑아요",
             '<div class="same-board">' +
               grid(3, nine, { gold: [2, 6] }) +
               "<span>=</span>" +
               grid(3, nine, { gold: [2, 6] }) +
               "</div>",
-            "누구나 같은 날에는 동물과 황금칸의 시작 위치가 같아요.",
+            "같은 날에는 누구나 같은 동물 6종으로 시작해요. 다시 해도 동물과 황금칸의 위치가 같아요.",
             "이동 순서·방향과 냥펀치가 같으면",
           ),
           example(
@@ -682,7 +682,7 @@ window.AnimalPang = (() => {
       armedMusic = false,
       startingMusic = false,
       track;
-    const panels = [...field.parentElement.querySelectorAll("dialog")];
+    const panels = [...field.parentElement.querySelectorAll("dialog"), document.getElementById("dng-rank")].filter(Boolean);
     function canPlayMusic() {
       return (
         active() &&
@@ -1057,47 +1057,6 @@ window.AnimalPang = (() => {
 <button class="tip" type="button" id="pd-hint" aria-label="힌트"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#ffd557" d="M9 17C9 14 5 14 5 9A7 7 0 1 1 19 9C19 14 15 14 15 17Z"/><path d="M10 21H14M12 16V11M10 9L12 11L14 9"/></svg></button>
 <button class="guide" type="button" aria-haspopup="dialog" aria-label="놀이 방법"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 4 3q-1 .35-1 2M12 17h.01"/></svg></button>
 </div>
-<dialog class="ranking" aria-label="동물팡 기록과 순위">
-  <div class="rank-frame">
-    <header class="rank-head">
-      <h3><svg viewBox="0 0 40 40" aria-hidden="true"><g stroke="#0e2a3a" stroke-width="2.2" stroke-linejoin="round" fill="#ffb930"><path d="M11 8H3q0 13 11 13M29 8h8q0 13-11 13M17 22v9h6v-9M12 30h16v6H12z"/><path d="M9 4h22q0 21-11 21T9 4Z" fill="#ffdf56"/></g><path fill="#cd560c" d="m20 7 2 4 4 .6-3 3 .8 4.4-3.8-2-3.8 2 .8-4.4-3-3 4-.6z"/></svg>기록과 <span>순위</span></h3>
-      <button type="button" class="rank-refresh" aria-label="기록 새로고침"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v6h-6M20 10a8.5 8.5 0 1 0 .2 4"/></svg></button>
-      <button type="button" class="close" autofocus>닫기<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
-    </header>
-    <div class="days">
-      <button type="button" class="prev" aria-label="전날"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
-      <label class="rank-calendar">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M4 10h16M8 15h2m4 0h2"/></svg>
-        <span></span><input type="date" aria-label="기록 날짜">
-      </label>
-      <button type="button" class="next" aria-label="다음 날"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
-      <button type="button" class="rank-today" hidden>오늘</button>
-    </div>
-    <p class="rank-status" role="status"></p>
-    <div class="rank-scroll">
-      <section class="rank-card" aria-label="내 기록 요약">
-        <div class="rank-copy">
-          <div class="rank-label"><b></b><span></span></div>
-          <strong class="rank-best"></strong>
-          <p class="rank-gap"></p>
-        </div>
-        <div class="rank-cat celebrating" aria-hidden="true">
-          <svg viewBox="0 0 100 100" class="rank-sparks"><path fill="#ffe058" d="M9 25Q8 34 1 35q7 1 8 10 1-9 8-10-7-1-8-10M89 9q-1 7-6 8 5 1 6 8 1-7 6-8-5-1-6-8"/><path fill="#76e9cc" d="M18 9h5v10h-5zM85 37h10v5H85z" transform="rotate(-18 50 35)"/><circle fill="white" cx="9" cy="65" r="2.8"/><circle fill="#ff8657" cx="73" cy="11" r="3.5"/></svg>
-          ${art(0)}
-          <svg class="rank-crown" viewBox="0 0 60 40"><path d="M10 33 3 8l17 8L30 2l10 14 17-8-7 25z" fill="#ffdf55" stroke="#0e2a3a" stroke-width="3" stroke-linejoin="round"/><path stroke="#f19c28" stroke-width="5" stroke-linecap="round" d="M13 29h34"/><circle fill="#f3612a" cx="30" cy="19" r="4"/></svg>
-          <i></i><i></i>
-        </div>
-      </section>
-      <div class="rank-switch" role="group" aria-label="기록 보기">
-        <button class="rank-group" type="button" aria-pressed="true" aria-controls="pang-ranks">모임 순위 <span></span></button>
-        <button class="rank-personal" type="button" aria-pressed="false" aria-controls="pang-attempts">내 기록</button>
-      </div>
-      <div id="pang-ranks"><ol class="scores" aria-label="최고점 순위"></ol></div>
-      <div id="pang-attempts" hidden><p class="attempt-count"></p><ol class="mine" aria-label="최근 20판"></ol></div>
-    </div>
-    <footer class="rank-footer" hidden><button class="share" type="button">카톡 공유</button></footer>
-  </div>
-</dialog>
 </div>
 <dialog class="restart-box" aria-labelledby="restart-title" aria-describedby="restart-note">
   <h3 id="restart-title">처음부터 다시 할까요?</h3>
@@ -1127,73 +1086,6 @@ window.AnimalPang = (() => {
     expired: "다시 공유",
     unavailable: "기록 없음",
   };
-  function rankElement(tag, className, value) {
-    const el = document.createElement(tag);
-    el.className = className;
-    if (value != null) el.textContent = value;
-    return el;
-  }
-  function scoreRow(entry, nickname) {
-    const self = entry.nickname === nickname;
-    const row = rankElement("li", "score-row" + (self ? " self" : ""));
-    const rank = rankElement("span", "position");
-    if (entry.tied) rank.append(rankElement("small", "tie", "공동"));
-    const medal = entry.place >= 1 && entry.place <= 3;
-    if (medal) rank.dataset.medal = entry.place;
-    rank.append(rankElement("b", "", entry.place ? entry.place + (medal ? "" : "위") : "—"));
-    rank.setAttribute("aria-label", entry.place ? place(entry) : "순위 없음");
-    // Keep a member's animal when another score changes the order.
-    const animal = [...entry.nickname].reduce((n, ch) => (n * 31 + ch.codePointAt(0)) % 257, 0) % 6;
-    const pet = rankElement("i", "pet p" + animal);
-    pet.setAttribute("aria-hidden", "true");
-    const info = rankElement("div", "score-info");
-    const name = rankElement("b", "", entry.nickname);
-    if (self) name.append(rankElement("span", "me", "나"));
-    info.append(name, rankElement("small", "", number(entry.tries) + "회 도전"));
-    row.append(
-      rank,
-      pet,
-      info,
-      rankElement(
-        "strong",
-        entry.best ? "points" : "incomplete",
-        entry.best ? number(entry.best) + "점" : "미완료",
-      ),
-    );
-    return row;
-  }
-  function attemptRow(item, best) {
-    const top = item.score && item.score === best;
-    const row = rankElement("li", "attempt" + (top ? " top-run" : ""));
-    const title = rankElement("b", "", item.attempt + "번째");
-    if (top) title.append(rankElement("span", "best-tag", "최고"));
-    row.append(
-      title,
-      rankElement(
-        "strong",
-        item.score ? "points" : "incomplete",
-        item.score ? number(item.score) + "점" : "미완료",
-      ),
-    );
-    if (item.score) {
-      const details = ["최대 " + item.combo + "콤보"];
-      if (item.gold != null) details.push("황금칸 " + item.gold + "개");
-      if (item.fevers != null) details.push("피버 " + item.fevers + "회");
-      row.append(rankElement("small", "", details.join(" · ")));
-    }
-    return row;
-  }
-  // Compare distinct scores. After a tie the server may skip a rank number.
-  function rankGap({ people, mine, day, today }) {
-    if (!mine?.best) return day === today ? "한 판을 마치면 순위에 올라요" : "다른 날짜도 살펴보세요";
-    if (mine.place === 1 && mine.tied)
-      return people.filter((p) => p.place === 1).length + "명이 함께 1위예요!";
-    const higher = people.filter((p) => p.best > mine.best).at(-1);
-    if (higher) return higher.place + "위와 " + number(higher.best - mine.best) + "점 차이";
-    const runnerUp = people.find((p) => p.best && p.best < mine.best);
-    if (runnerUp) return runnerUp.place + "위보다 " + number(mine.best - runnerUp.best) + "점 앞서요!";
-    return number(mine.tries) + "회 도전 · 1위 축하해요!";
-  }
   // Sample rendered tiles without consuming the daily game's random sequence.
   function idlePets(field, board, cover, motion, signal, quiet) {
     const root = field.parentElement;
@@ -1210,7 +1102,7 @@ window.AnimalPang = (() => {
       board.isConnected &&
       !field.hidden &&
       cover.hidden &&
-      !root.querySelector("dialog[open]");
+      !root.querySelector("dialog[open]") && !document.getElementById("dng-rank")?.open;
     function clearPets() {
       clearTimeout(cleanup);
       for (const pet of active) pet.classList.remove("idling");
@@ -1247,7 +1139,7 @@ window.AnimalPang = (() => {
       schedule();
     }
     const observer = new MutationObserver(schedule);
-    for (const node of [field, cover, ...root.querySelectorAll("dialog")])
+    for (const node of [field, cover, ...root.querySelectorAll("dialog"), document.getElementById("dng-rank")].filter(Boolean))
       observer.observe(node, { attributes: true, attributeFilter: ["hidden", "open"] });
     for (const type of ["pointerdown", "keydown", "click"])
       root.addEventListener(type, clearPets, { capture: true, passive: true, signal });
@@ -1286,11 +1178,9 @@ window.AnimalPang = (() => {
     const $ = (s) => root.querySelector(s);
     const field = $("#pang-day"),
       loading = $(".loading"),
-      dialog = $(".ranking"),
       restart = $(".restart"),
       restartBox = $(".restart-box"),
-      confirmRestart = $(".confirm-restart"),
-      date = $(".days input");
+      confirmRestart = $(".confirm-restart");
     field.hidden = true;
     const key = "animal-pang-v1:" + api.nickname;
     let closed = false,
@@ -1310,7 +1200,6 @@ window.AnimalPang = (() => {
       pending = false,
       sharing = false,
       failed = false,
-      view = 0,
       restartView = 0,
       revision = 0,
       loadId = 0;
@@ -1321,7 +1210,6 @@ window.AnimalPang = (() => {
       clearInterval(stopTimer);
       clearTimeout(pollTimer);
       lifetime.abort();
-      if (dialog.open) dialog.close();
       if (restartBox.open) restartBox.close();
       if (manual.open) manual.close();
       hideAward();
@@ -1367,6 +1255,9 @@ window.AnimalPang = (() => {
         typeof previous.id === "string" &&
         previous.id.length > 0 &&
         core.restore(seed, previous.moves);
+      lineup = core.dailyPets(seed);
+      for (const tile of tiles) delete tile.dataset.ball;
+      $(".result-art").innerHTML = face(0) + face(5) + face(1);
       engine = restored || core.create(seed);
       game = engine.game;
       run = restored ? previous : { id: crypto.randomUUID(), day: server.day, moves: [] };
@@ -1397,13 +1288,11 @@ window.AnimalPang = (() => {
       sound.fever(false);
       const n = ++loadId;
       revision++;
-      view++;
       clearTimeout(pollTimer);
       clearInterval(stopTimer);
       field.hidden = true;
       loading.hidden = false;
       $(".retry").hidden = true;
-      if (dialog.open) dialog.close();
       if (restartBox.open) restartBox.close();
       if (manual.open) manual.close();
       $(".loading span").textContent = "오늘의 동물팡을 준비하고 있어요.";
@@ -1451,78 +1340,6 @@ window.AnimalPang = (() => {
       }
     }
     $(".retry").onclick = load;
-    const rankScroll = $(".rank-scroll");
-    function showAttempts(personal) {
-      $("#pang-ranks").hidden = personal;
-      $("#pang-attempts").hidden = !personal;
-      $(".rank-group").setAttribute("aria-pressed", String(!personal));
-      $(".rank-personal").setAttribute("aria-pressed", String(personal));
-      rankScroll.scrollTop = 0;
-    }
-    $(".rank-group").onclick = () => showAttempts(false);
-    $(".rank-personal").onclick = () => showAttempts(true);
-    function setRankDate(d, first) {
-      date.max = server.today;
-      date.min = first || "";
-      date.value = d;
-      $(".prev").disabled = d <= date.min;
-      $(".next").disabled = d >= date.max;
-      $(".rank-today").hidden = d === server.today;
-      const [year, month, day] = d.split("-").map(Number);
-      const weekday = "일월화수목금토"[new Date(year, month - 1, day).getDay()];
-      const prefix =
-        d === server.today ? "오늘 · " : year !== Number(server.today.slice(0, 4)) ? year + "년 " : "";
-      $(".rank-calendar span").textContent = prefix + month + "월 " + day + "일 (" + weekday + ")";
-    }
-    function drawRank(data) {
-      const { people, mine, history } = data;
-      setRankDate(data.day, data.first);
-      const today = data.day === server.today;
-      $(".rank-status").textContent = "";
-      $(".rank-card").classList.toggle("winner", mine?.place === 1);
-      $(".rank-card").classList.toggle("unranked", !mine?.best);
-      $(".rank-card").classList.toggle("wide-score", mine?.best >= 10000000);
-      $(".rank-label b").textContent = mine?.best
-        ? place(mine)
-        : mine
-          ? number(mine.tries) + "회 도전"
-          : "내 기록";
-      $(".rank-label span").textContent = mine?.best ? "내 최고점" : "";
-      $(".rank-best").textContent = mine?.best
-        ? number(mine.best) + "점"
-        : today
-          ? "첫 완주에 도전!"
-          : "완주 기록이 없어요";
-      $(".rank-gap").textContent = rankGap(data);
-      $(".rank-group span").textContent = number(people.length) + "명";
-      const scores = $(".scores");
-      scores.replaceChildren(...people.map((entry) => scoreRow(entry, api.nickname)));
-      if (!people.length)
-        scores.append(
-          rankElement(
-            "li",
-            "rank-empty",
-            today ? "오늘의 첫 주인공이 되어 보세요!" : "이날은 참여한 회원이 없어요.",
-          ),
-        );
-      const attempts = $(".mine");
-      $(".attempt-count").textContent = history.length
-        ? "총 " +
-          number(mine.tries) +
-          "회 도전 · " +
-          number(mine.finished ?? history.filter((h) => h.score).length) +
-          "회 완주" +
-          (mine.tries > history.length ? " (최근 " + history.length + "판)" : "")
-        : "";
-      attempts.replaceChildren(...history.map((item) => attemptRow(item, mine.best)));
-      if (!history.length)
-        attempts.append(
-          rankElement("li", "rank-empty", today ? "첫 도전이 여기에 남아요." : "이날은 도전 기록이 없어요."),
-        );
-      rankScroll.hidden = false;
-      $(".rank-footer").hidden = carrying() || !today || !mine?.best;
-      renderSummary();
-    }
     function renderRestart() {
       restart.lastChild.textContent = carrying() ? "오늘 판" : "다시하기";
       restart.hidden = !game.left;
@@ -1558,9 +1375,7 @@ window.AnimalPang = (() => {
           ? "요청 중"
           : !game.left && !saved
             ? "저장 대기"
-            : server.status === "ready" && dialog.contains(b)
-              ? "운동회 톡방에 공유"
-              : copy[server.status] || "카톡 공유";
+            : copy[server.status] || "카톡 공유";
       }
     }
     function accept(data) {
@@ -1574,7 +1389,6 @@ window.AnimalPang = (() => {
       if (data.today !== server.today) clock = formatDay();
       server = data;
       renderSummary();
-      if (dialog.open && date.value === run.day) drawRank(data);
       scheduleStatus();
     }
     function scheduleStatus() {
@@ -1598,61 +1412,18 @@ window.AnimalPang = (() => {
         }
       }, 3500);
     }
-    async function records(d) {
-      const n = ++view,
-        token = revision;
-      const opening = !dialog.open;
-      if (opening) showAttempts(false);
-      if (opening || date.value !== d) rankScroll.scrollTop = 0;
-      setRankDate(d, server.first);
-      rankScroll.hidden = true;
-      $(".rank-footer").hidden = true;
-      $(".rank-status").textContent = "기록 확인 중…";
-      $(".rank-refresh").disabled = true;
-      if (opening) dialog.showModal();
-      try {
-        const data = await request("board", d);
-        if (!valid() || n !== view || !dialog.open) return;
-        if (data.today !== server.today && !carryInto(data.today)) return load();
-        if (data.day !== d) throw Error("date");
-        if (d !== run.day) drawRank(data);
-        else if (token === revision && !pending && !sharing) accept(data);
-        else drawRank(server);
-      } catch {
-        if (n === view && valid() && dialog.open) {
-          $(".rank-status").textContent = "기록을 불러오지 못했어요. 새로고침을 눌러 주세요.";
-        }
-      } finally {
-        if (valid() && n === view) $(".rank-refresh").disabled = false;
-      }
-    }
-    $(".rank-refresh").onclick = () => records(date.value);
-    $(".rank-today").onclick = () => records(server.today);
     $(".ranks").onclick = $(".history").onclick = () => {
-      if (!locked && !needsNewDay()) records(run.day);
+      if (locked || needsNewDay()) return;
+      api.openRank({
+        day: run.day,
+        canShare: () => valid() && !sharing && !pending && !failed && !carrying(),
+        onShare: data => {
+          if (valid() && data.day === run.day) accept(data);
+        },
+      });
     };
-    $(".close").onclick = () => dialog.close();
-    dialog.onclose = () => {
-      if (!dialog.open) view++;
-    };
-    date.onchange = () => {
-      if (date.value && date.checkValidity()) {
-        rankScroll.scrollTop = 0;
-        records(date.value);
-      } else records(server.today);
-    };
-    for (const [selector, direction] of [
-      [".prev", -1],
-      [".next", 1],
-    ]) {
-      $(selector).onclick = () => {
-        date.stepUp(direction);
-        date.onchange();
-      };
-    }
     async function share() {
       if (
-        (dialog.open && date.value !== server.today) ||
         sharing ||
         pending ||
         failed ||
@@ -1682,7 +1453,7 @@ window.AnimalPang = (() => {
           if (valid() && token === revision) accept(data);
         } catch {}
         if (valid() && token === revision && ["ready", "expired"].includes(server.status)) {
-          $(dialog.open && date.value === server.today ? ".rank-status" : ".msg").textContent =
+          $(".msg").textContent =
             e.message === "stale"
               ? "기록이 바뀌었어요. 다시 확인해 주세요."
               : "연결 확인 후 다시 눌러 주세요.";
@@ -1749,8 +1520,14 @@ window.AnimalPang = (() => {
       arena = $(".arena"),
       manual = $(".manual"),
       punch = $(".punch");
-    const names = ["고양이", "토끼", "개구리", "코끼리", "병아리", "판다"];
-    $(".result-art").innerHTML = art(0) + art(5) + art(1);
+    let lineup;
+    function face(type) {
+      const pet = lineup[type];
+      if (pet < 6) return art(pet);
+      const slot = pet - 6;
+      return '<i class="pet friend p' + pet + '" style="--fx:' + ((slot % 7) * 100 / 6) +
+        '%;--fy:' + (Math.floor(slot / 7) * 100 / 3) + '%"></i>';
+    }
 
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const reduced = () => motion.matches;
@@ -1871,11 +1648,11 @@ window.AnimalPang = (() => {
             (x(i) + 1) +
             "열 " +
             (marked ? "황금칸 " : "") +
-            names[type(v)] +
+            core.species[lineup[type(v)]] +
             " " +
             (k ? skills[k].name + " " + skillHint(k) : ""),
         );
-        balls[i].innerHTML = art(type(v)) + badge(k);
+        balls[i].innerHTML = face(type(v)) + badge(k);
       });
     }
     function choose(i = -1) {
@@ -2246,7 +2023,7 @@ window.AnimalPang = (() => {
       if (review) showBreakdown(data.rows);
       ticket.classList.toggle("prize", !!big);
       ticket.classList.toggle("boosted", !!(hot || fever));
-      $(".pay-face").innerHTML = art(pet);
+      $(".pay-face").innerHTML = face(pet);
       $(".pay-name").textContent = title;
       $(".pay-points").textContent = "+" + number(gain) + "점";
       $(".pay-detail").textContent = detail.join("\n");

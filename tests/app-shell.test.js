@@ -96,8 +96,8 @@ test("the app shell loads local scripts sequentially with the same revision", ()
   assert.equal(styles[0].href, "styles.css?v=" + encodeURIComponent(version));
   assert.equal(scripts[0].src, "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.111.0");
 
-  for (let i = scripts.length - 1; i < 26; i++) scripts[i].onload();
-  assert.equal(scripts.length, 27);
+  for (let i = scripts.length - 1; i < 27; i++) scripts[i].onload();
+  assert.equal(scripts.length, 28);
   assert.equal(scripts[1].src, "config.js?v=" + encodeURIComponent(version));
   assert.equal(scripts[5].src, "pro-hint-explain.js?v=" + encodeURIComponent(version));
   assert.equal(scripts[12].src, "holdem-engine.js?v=" + encodeURIComponent(version));
@@ -112,7 +112,9 @@ test("the app shell loads local scripts sequentially with the same revision", ()
   assert.equal(scripts[23].src, "food-hunt/game.js?v=" + encodeURIComponent(version));
   assert.equal(scripts[24].src, "animal-pang/core.js?v=" + encodeURIComponent(version));
   assert.equal(scripts[25].src, "animal-pang/game.js?v=" + encodeURIComponent(version));
-  assert.equal(scripts[26].src, "game.js?v=" + encodeURIComponent(version));
+  assert.equal(styles[1].href, "rank-hub.css?v=" + encodeURIComponent(version));
+  assert.equal(scripts[26].src, "rank-hub.js?v=" + encodeURIComponent(version));
+  assert.equal(scripts[27].src, "game.js?v=" + encodeURIComponent(version));
 });
 
 test("room entry is not blocked by an HTML and JavaScript build label mismatch", () => {
