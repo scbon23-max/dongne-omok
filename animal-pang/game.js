@@ -55,7 +55,7 @@ window.AnimalPang = (() => {
   const squareStar =
     '<svg class="square-star" viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path fill="#ffce41" stroke="#fffce0" stroke-width="2" stroke-linejoin="round" d="M16 2L20 11L30 12L23 19L25 29L16 24L7 29L9 19L2 12L12 11Z"/></svg>';
   // These examples use the actual sprites and badges, without touching the playable board.
-  function guidePages({ hint, paw, replay, restart, speaker, vibration }) {
+  function guidePages({ hint, paw, replay, restart, speaker, vibration, rotatingPets }) {
     const arrow =
       '<svg class="lesson-arrow" viewBox="0 0 36 36" aria-hidden="true"><path d="M3 14h16l-6-6 5-5 15 15-15 15-5-5 6-6H3Z" fill="currentColor"/></svg>';
     const finger = `<svg class="lesson-finger" viewBox="0 0 62 68" aria-hidden="true">
@@ -322,13 +322,15 @@ window.AnimalPang = (() => {
         note: "자정을 넘겨도 시작한 날에 기록돼요",
         examples: [
           example(
-            "매일 20종 중 <b>6종</b>을 뽑아요",
+            rotatingPets ? "매일 20종 중 <b>6종</b>을 뽑아요" : "같은 날엔 몇 번을 해도 <b>같은 시작</b>",
             '<div class="same-board">' +
               grid(3, nine, { gold: [2, 6] }) +
               "<span>=</span>" +
               grid(3, nine, { gold: [2, 6] }) +
               "</div>",
-            "같은 날에는 누구나 같은 동물 6종으로 시작해요. 다시 해도 동물과 황금칸의 위치가 같아요.",
+            rotatingPets
+              ? "같은 날에는 누구나 같은 동물 6종으로 시작해요. 다시 해도 동물과 황금칸의 위치가 같아요."
+              : "누구나 같은 날에는 동물과 황금칸의 시작 위치가 같아요.",
             "이동 순서·방향과 냥펀치가 같으면",
           ),
           example(
@@ -2535,6 +2537,7 @@ window.AnimalPang = (() => {
       menu = $(".lesson-menu select"),
       content = $(".lesson-content");
     let lessons,
+      lessonRotation,
       page = 0;
     function showLesson(index) {
       page = index;
@@ -2558,8 +2561,11 @@ window.AnimalPang = (() => {
       arm(false);
       hideAward();
       msg.textContent = help;
-      if (!lessons) {
+      const rotatingPets = server.seed >= core.petRotationStart;
+      if (!lessons || lessonRotation !== rotatingPets) {
+        lessonRotation = rotatingPets;
         lessons = guidePages({
+          rotatingPets,
           hint: $("#pd-hint svg").outerHTML,
           paw: $(".punch svg").outerHTML,
           replay: $(".score-replay svg").outerHTML,
@@ -2567,7 +2573,7 @@ window.AnimalPang = (() => {
           speaker: $("#pd-sound svg").outerHTML.replace('id="pd-wave"', ""),
           vibration: $("#pd-vibration svg").outerHTML,
         });
-        lessons.forEach(({ topic }, i) => menu.add(new Option(i + 1 + ". " + topic, String(i))));
+        menu.replaceChildren(...lessons.map(({ topic }, i) => new Option(i + 1 + ". " + topic, String(i))));
       }
       showLesson(0);
       manual.showModal();

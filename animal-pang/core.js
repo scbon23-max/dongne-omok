@@ -334,10 +334,11 @@
     "여우", "돼지", "거북이", "펭귄", "사자", "양", "코알라", "곰",
     "레서판다", "공룡", "고래", "기린", "강아지", "물범",
   ];
+  const petRotationStart = 20261223;
   const palettes = [[0, 6, 14], [1, 7, 12], [2, 8, 15], [3, 9, 16], [4, 10, 17, 18], [5, 11, 13, 19]];
   function dailyPets(seed) {
     // Preserve the original faces on pre-rotation rounds resumed past midnight.
-    if (seed < 20261222) return [0, 1, 2, 3, 4, 5];
+    if (seed < petRotationStart) return [0, 1, 2, 3, 4, 5];
     const ordinal = Date.UTC(Math.floor(seed / 10000), Math.floor(seed / 100) % 100 - 1, seed % 100) / 86400000;
     return palettes.map((group, i) => {
       // Shuffle each colour separately. Every animal gets a turn every 3 or 4 days.
@@ -353,7 +354,7 @@
       return pool[ordinal % pool.length];
     });
   }
-  const core = { create, restore, stats, board, species, dailyPets };
+  const core = { create, restore, stats, board, species, dailyPets, petRotationStart };
   if (typeof module !== "undefined" && module.exports) module.exports = core;
   else scope.AnimalPangCore = core;
 })(globalThis);
