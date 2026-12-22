@@ -34,7 +34,7 @@
 })();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
-<meta name="app-build" content="20261222-animal-score-panel-v1">
+<meta name="app-build" content="20261222-holdem-sports-v1">
 <title>동네 운동회 게임방</title>
 <meta property="og:type" content="website">
 <meta property="og:title" content="동네 운동회 게임방">
@@ -90,6 +90,11 @@
   ranks.href = assetUrl("rank-hub.css");
   ranks.onerror = style.onerror;
   document.head.appendChild(ranks);
+  var holdemStyles = document.createElement("link");
+  holdemStyles.rel = "stylesheet";
+  holdemStyles.href = assetUrl("holdem-skins.css");
+  holdemStyles.onerror = style.onerror;
+  document.head.appendChild(holdemStyles);
 
 })();
 </script>
@@ -807,16 +812,25 @@
           <button id="holdem-leave-btn" type="button">나가기</button>
           <span id="holdem-spectator-chip" class="holdem-spectator-chip hidden" aria-live="polite"></span>
         </div>
-        <button id="holdem-history-btn" class="holdem-history-btn" type="button" aria-label="핸드 히스토리 보기" aria-expanded="false">🕘</button>
-        <button id="holdem-hands-btn" type="button" aria-label="홀덤 족보 보기">족보</button>
-        <button id="holdem-rank-btn" type="button" aria-label="홀덤 자산 랭킹 보기">랭킹</button>
-        <button id="holdem-settings-btn" type="button" aria-label="설정" aria-expanded="false">⚙</button>
+        <strong class="hs-brand"><span>동네운동회</span> 홀덤</strong>
+        <div id="holdem-room-tools">
+          <button id="holdem-history-btn" class="holdem-history-btn" type="button" aria-label="핸드 히스토리 보기" aria-expanded="false">🕘</button>
+          <button id="holdem-hands-btn" type="button" aria-label="홀덤 족보 보기">족보</button>
+          <button id="holdem-rank-btn" type="button" aria-label="홀덤 자산 랭킹 보기">랭킹</button>
+        </div>
+        <button id="holdem-settings-btn" type="button" aria-label="스킨 및 설정" aria-expanded="false"><span class="hs-cog">⚙</span><span class="hs-shirt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3 1.3 6.8 4.1 12l2.3-1.3V21h11.2V10.7l2.3 1.3 2.8-5.2L16 3a4 4 0 0 1-8 0Z"/></svg>스킨</span></button>
+        <button id="holdem-tools-toggle" type="button" aria-expanded="false" aria-label="방 메뉴" aria-controls="holdem-room-tools">☰</button>
       </nav>
       <section id="holdem-settings-panel" class="holdem-settings-panel hidden" aria-labelledby="holdem-settings-title">
         <div class="holdem-settings-head">
           <strong id="holdem-settings-title">설정</strong>
           <button id="holdem-settings-close" type="button" aria-label="설정 닫기">✕</button>
         </div>
+        <div class="hs-presets" role="group" aria-label="전체 테마">
+          <button type="button" data-holdem-theme="classic" aria-pressed="true">기본 홀덤</button>
+          <button type="button" data-holdem-theme="sports" aria-pressed="false">동물 운동회</button>
+        </div>
+        <div class="hs-sample" id="holdem-sample" aria-hidden="true"></div>
         <div class="holdem-setting-row">
           <div>
             <span>금액 단위</span>
@@ -834,70 +848,91 @@
           </div>
           <input id="holdem-anycall-event-toggle" type="checkbox" aria-label="애니콜 이벤트">
         </label>
-        <div class="holdem-setting-card-fronts" aria-labelledby="holdem-card-front-title">
-          <div class="holdem-setting-section-head">
-            <span id="holdem-card-front-title">카드 앞면 스킨</span>
-            <small id="holdem-card-front-label">기본 스킨</small>
+        <details id="holdem-card-options">
+          <summary>카드만 바꾸기</summary>
+          <div class="holdem-setting-card-fronts" aria-labelledby="holdem-card-front-title">
+            <div class="holdem-setting-section-head">
+              <span id="holdem-card-front-title">카드 앞면 스킨</span>
+              <small id="holdem-card-front-label">기본 스킨</small>
+            </div>
+            <div class="holdem-card-front-options" role="radiogroup" aria-label="카드 앞면 스킨">
+              <button class="holdem-card-front-option" type="button" data-card-front-skin="sports" role="radio" aria-checked="false">
+                <span class="hs-mini-suits" aria-hidden="true"></span>
+                <span class="holdem-card-front-copy"><strong>동물 운동회</strong><small>4색</small></span>
+              </button>
+              <button class="holdem-card-front-option" type="button" data-card-front-skin="classic" role="radio" aria-checked="true">
+                <span class="holdem-card-front-preview" aria-hidden="true">
+                  <span class="holdem-front-mini-card classic spade">♠</span>
+                  <span class="holdem-front-mini-card classic heart">♥</span>
+                  <span class="holdem-front-mini-card classic diamond">♦</span>
+                  <span class="holdem-front-mini-card classic club">♣</span>
+                </span>
+                <span class="holdem-card-front-copy">
+                  <strong>클래식</strong>
+                  <small>2색</small>
+                </span>
+              </button>
+              <button class="holdem-card-front-option" type="button" data-card-front-skin="four-color" role="radio" aria-checked="false">
+                <span class="holdem-card-front-preview four-color" aria-hidden="true">
+                  <span class="holdem-front-mini-card spade">♠</span>
+                  <span class="holdem-front-mini-card heart">♥</span>
+                  <span class="holdem-front-mini-card diamond">♦</span>
+                  <span class="holdem-front-mini-card club">♣</span>
+                </span>
+                <span class="holdem-card-front-copy">
+                  <strong>사색</strong>
+                  <small>4색</small>
+                </span>
+              </button>
+            </div>
           </div>
-          <div class="holdem-card-front-options" role="radiogroup" aria-label="카드 앞면 스킨">
-            <button class="holdem-card-front-option" type="button" data-card-front-skin="classic" role="radio" aria-checked="true">
-              <span class="holdem-card-front-preview" aria-hidden="true">
-                <span class="holdem-front-mini-card classic spade">♠</span>
-                <span class="holdem-front-mini-card classic heart">♥</span>
-                <span class="holdem-front-mini-card classic diamond">♦</span>
-                <span class="holdem-front-mini-card classic club">♣</span>
-              </span>
-              <span class="holdem-card-front-copy">
-                <strong>클래식</strong>
-                <small>2색</small>
-              </span>
-            </button>
-            <button class="holdem-card-front-option" type="button" data-card-front-skin="four-color" role="radio" aria-checked="false">
-              <span class="holdem-card-front-preview four-color" aria-hidden="true">
-                <span class="holdem-front-mini-card spade">♠</span>
-                <span class="holdem-front-mini-card heart">♥</span>
-                <span class="holdem-front-mini-card diamond">♦</span>
-                <span class="holdem-front-mini-card club">♣</span>
-              </span>
-              <span class="holdem-card-front-copy">
-                <strong>사색</strong>
-                <small>4색</small>
-              </span>
-            </button>
+          <div class="holdem-setting-card-backs" aria-labelledby="holdem-card-back-title">
+            <div class="holdem-setting-section-head">
+              <span id="holdem-card-back-title">카드 뒷면 스킨</span>
+              <small id="holdem-card-back-label">럭키 클로버</small>
+            </div>
+            <div class="holdem-card-back-options" role="radiogroup" aria-label="카드 뒷면 스킨">
+              <button class="holdem-card-back-option" type="button" data-card-back-skin="sports" role="radio" aria-checked="false" aria-label="동물 운동회">
+                <span class="holdem-card-back-thumb" aria-hidden="true"></span>
+                <span class="holdem-card-back-name">운동회</span>
+              </button>
+              <button class="holdem-card-back-option" type="button" data-card-back-skin="lucky-clover" role="radio" aria-checked="true" aria-label="럭키 클로버">
+                <span class="holdem-card-back-thumb" aria-hidden="true"></span>
+                <span class="holdem-card-back-name">클로버</span>
+              </button>
+              <button class="holdem-card-back-option" type="button" data-card-back-skin="royal-candy" role="radio" aria-checked="false" aria-label="로열 캔디">
+                <span class="holdem-card-back-thumb" aria-hidden="true"></span>
+                <span class="holdem-card-back-name">캔디</span>
+              </button>
+              <button class="holdem-card-back-option" type="button" data-card-back-skin="moon-chip" role="radio" aria-checked="false" aria-label="문칩">
+                <span class="holdem-card-back-thumb" aria-hidden="true"></span>
+                <span class="holdem-card-back-name">문칩</span>
+              </button>
+              <button class="holdem-card-back-option" type="button" data-card-back-skin="ivory-minimal" role="radio" aria-checked="false" aria-label="아이보리">
+                <span class="holdem-card-back-thumb" aria-hidden="true"></span>
+                <span class="holdem-card-back-name">아이보리</span>
+              </button>
+              <button class="holdem-card-back-option" type="button" data-card-back-skin="teal-wave" role="radio" aria-checked="false" aria-label="틸 웨이브">
+                <span class="holdem-card-back-thumb" aria-hidden="true"></span>
+                <span class="holdem-card-back-name">틸</span>
+              </button>
+              <button class="holdem-card-back-option" type="button" data-card-back-skin="midnight-gold" role="radio" aria-checked="false" aria-label="미드나잇">
+                <span class="holdem-card-back-thumb" aria-hidden="true"></span>
+                <span class="holdem-card-back-name">미드나잇</span>
+              </button>
+            </div>
           </div>
-        </div>
-        <div class="holdem-setting-card-backs" aria-labelledby="holdem-card-back-title">
-          <div class="holdem-setting-section-head">
-            <span id="holdem-card-back-title">카드 뒷면 스킨</span>
-            <small id="holdem-card-back-label">럭키 클로버</small>
+        </details>
+        <details id="holdem-card-catalog">
+          <summary>카드 52장 보기</summary>
+          <div class="hs-pips" role="group" aria-label="무늬">
+            <button type="button" data-holdem-suit="s" aria-label="스페이드">♠</button>
+            <button type="button" data-holdem-suit="h" aria-label="하트">♥</button>
+            <button type="button" data-holdem-suit="d" aria-label="다이아몬드">♦</button>
+            <button type="button" data-holdem-suit="c" aria-label="클럽">♣</button>
           </div>
-          <div class="holdem-card-back-options" role="radiogroup" aria-label="카드 뒷면 스킨">
-            <button class="holdem-card-back-option" type="button" data-card-back-skin="lucky-clover" role="radio" aria-checked="true" aria-label="럭키 클로버">
-              <span class="holdem-card-back-thumb" aria-hidden="true"></span>
-              <span class="holdem-card-back-name">클로버</span>
-            </button>
-            <button class="holdem-card-back-option" type="button" data-card-back-skin="royal-candy" role="radio" aria-checked="false" aria-label="로열 캔디">
-              <span class="holdem-card-back-thumb" aria-hidden="true"></span>
-              <span class="holdem-card-back-name">캔디</span>
-            </button>
-            <button class="holdem-card-back-option" type="button" data-card-back-skin="moon-chip" role="radio" aria-checked="false" aria-label="문칩">
-              <span class="holdem-card-back-thumb" aria-hidden="true"></span>
-              <span class="holdem-card-back-name">문칩</span>
-            </button>
-            <button class="holdem-card-back-option" type="button" data-card-back-skin="ivory-minimal" role="radio" aria-checked="false" aria-label="아이보리">
-              <span class="holdem-card-back-thumb" aria-hidden="true"></span>
-              <span class="holdem-card-back-name">아이보리</span>
-            </button>
-            <button class="holdem-card-back-option" type="button" data-card-back-skin="teal-wave" role="radio" aria-checked="false" aria-label="틸 웨이브">
-              <span class="holdem-card-back-thumb" aria-hidden="true"></span>
-              <span class="holdem-card-back-name">틸</span>
-            </button>
-            <button class="holdem-card-back-option" type="button" data-card-back-skin="midnight-gold" role="radio" aria-checked="false" aria-label="미드나잇">
-              <span class="holdem-card-back-thumb" aria-hidden="true"></span>
-              <span class="holdem-card-back-name">미드나잇</span>
-            </button>
-          </div>
-        </div>
+          <div id="holdem-suit-preview"></div>
+        </details>
       </section>
     </header>
 
@@ -920,6 +955,11 @@
     <div id="holdem-connection" class="holdem-connection hidden" role="status" aria-live="polite"></div>
 
     <main id="holdem-table-wrap" class="holdem-table-wrap">
+      <svg aria-hidden="true" class="hs-flags" viewBox="0 0 400 62" preserveAspectRatio="none">
+        <g id="hs-bunting"><path d="M-7 0Q50 62 165 0" stroke="#98c5c8" stroke-width="1.4" fill="none"/>
+          <path d="M5 11l17 9-14 11Z" fill="#fc824e"/><path d="M31 24l17 4-12 14Z" fill="#ffd269"/><path d="M58 29l17-1-7 16Z" fill="#76d2ba"/><path d="M85 26l17-3-5 17Z" fill="#f9e5ba"/><path d="M112 20l15-5-2 16Z" fill="#ff915b"/></g>
+        <use href="#hs-bunting" transform="translate(400 0) scale(-1 1)"/>
+      </svg>
       <div id="holdem-table" class="holdem-table" aria-label="8인 텍사스 홀덤 테이블">
         <div class="holdem-felt-shine" aria-hidden="true"></div>
 

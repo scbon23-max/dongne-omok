@@ -1,0 +1,339 @@
+/* Table, face and back are independent preferences. Keep legacy layout as the default. */
+#holdemgame .hs-brand, #holdemgame .hs-shirt, #holdemgame .hs-flags, #holdemgame #holdem-tools-toggle {display:none}
+#holdem-room-tools {display:contents}
+#holdemgame .holdem-settings-panel {width:min(370px,calc(100% - 16px));padding-inline:14px}
+#holdemgame .holdem-settings-head {position:sticky;top:0;z-index:5;background:#102c39;padding-block:9px}
+.hs-presets,.hs-pips {display:flex;gap:7px;margin:10px 0 14px}
+#holdemgame :is(.hs-presets,.hs-pips) button {
+  flex:1;min-height:44px;padding:3px;border:0;border-radius:10px;
+  background:#2b4d62;color:#ecf5f7;font:900 15px DongnePoster,sans-serif
+}
+#holdemgame .hs-presets [aria-pressed=true] {background:#187d79;color:white}
+.hs-presets button[aria-pressed=true]::before {content:"✓";font:bold 15px system-ui;margin-right:5px}
+#holdemgame .hs-pips [aria-pressed=true] {background:#fff8ed;color:#153348}
+#holdemgame .hs-pips button {font:700 24px/1 Arial,sans-serif}
+.hs-sample {
+  display:flex;justify-content:center;align-items:center;gap:6px;min-height:95px;
+  border-radius:14px;background:linear-gradient(130deg,var(--holdem-felt-glow),var(--holdem-felt),var(--holdem-felt-deep))
+}
+#holdemgame .hs-sample .holdem-card {--holdem-card-width:clamp(38px,12vw,50px)}
+#holdemgame .holdem-settings-panel details {border-top:1px solid #ffffff24;color:#e5f6ef}
+#holdemgame .holdem-settings-panel summary {
+  display:flex;align-items:center;justify-content:space-between;list-style:none;
+  font-weight:750;font-size:14px;min-height:46px;cursor:pointer;padding-right:5px
+}
+.holdem-settings-panel summary::-webkit-details-marker {display:none}
+.holdem-settings-panel summary::after {content:"";border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);padding:3px}
+.holdem-settings-panel details[open] summary::after {transform:rotate(225deg)}
+#holdemgame .holdem-card-front-options {grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#holdemgame .holdem-card-front-option {padding:8px 2px;min-width:0;overflow:hidden}
+#holdemgame .holdem-card-front-preview {transform:scale(.86)}
+#holdemgame .holdem-card-back-options {grid-template-columns:repeat(4,minmax(0,1fr))}
+#holdemgame .holdem-card-back-option {min-width:0}
+#holdem-suit-preview {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+#holdem-suit-preview .holdem-card {--holdem-card-width:clamp(39px,12.2vw,56px);justify-self:center}
+#holdem-suit-preview .back {grid-column:span 2}
+.hs-mini-suits {width:35px;aspect-ratio:1;background:url("assets/holdem/suit-sports.webp") center/contain no-repeat}
+.holdem-screen[data-card-back-skin=sports] {--holdem-card-back-image:url("assets/holdem/card-back-sports.webp")}
+.holdem-card-back-option[data-card-back-skin=sports] .holdem-card-back-thumb {
+  background:url("assets/holdem/card-back-sports.webp") center/100% 100% no-repeat
+}
+#holdemgame[data-card-back-skin=sports] .holdem-card.back {
+  background-color:#ff7137;border-radius:10% / 6.67%;border:none
+}
+#holdemgame[data-card-front-skin=sports] .holdem-card[data-suit] {
+  background-color:#fffdf6;container-type:inline-size;border-radius:10% / 6.67%;color:var(--hs-ink);
+  --hs-ink:#162c44;--hs-pip:0% 0%
+}
+#holdemgame[data-card-front-skin=sports] .holdem-card[data-suit=h] {--hs-ink:#e12e40;--hs-pip:100% 0%}
+#holdemgame[data-card-front-skin=sports] .holdem-card[data-suit=d] {--hs-ink:#1d71d8;--hs-pip:0% 100%}
+#holdemgame[data-card-front-skin=sports] .holdem-card[data-suit=c] {--hs-ink:#06855c;--hs-pip:100% 100%}
+@supports (font-size:1cqw) {
+  #holdemgame[data-card-front-skin=sports] .holdem-card[data-rank] .rank svg {display:none}
+  #holdemgame[data-card-front-skin=sports] .holdem-card[data-rank] .rank {
+    top:4%;left:9%;width:auto;height:27%;display:flex;align-items:center;
+    font:900 44cqw/1 DongnePoster,"Arial Black",sans-serif;letter-spacing:-.045em
+  }
+  #holdemgame[data-card-front-skin=sports] .rank::before {content:attr(data-value)}
+}
+#holdemgame[data-card-front-skin=sports].has-sports-suits .holdem-card .mark {
+  top:64%;width:78%;height:52%;background:url("assets/holdem/suit-sports.webp") var(--hs-pip)/200% 200% no-repeat
+}
+#holdemgame[data-card-front-skin=sports].has-sports-suits .holdem-card .mark svg {visibility:hidden}
+#holdemgame[data-card-front-skin=sports] .holdem-card.is-hero-made-hand-card {box-shadow:0 0 0 1px #ffcb59,0 2px 7px #693c003b}
+
+/* Each stake uses the existing tableTier decision, including tournament rooms. */
+#holdemgame[data-table-skin=sports] {
+  padding:0;
+  --hs-navy:#102c3e;--hs-wall:#15384c;--hs-light:#204968;--hs-control:#2b4d62;
+  --hs-rail:#82e6c0;--hs-deep:#3aaa99;--hs-line:#198374;--hs-base:#17766e;
+  --hs-main:#ff6c35;--hs-shadow:#bb411d;--hs-call:#a6ebce;--hs-call-shadow:#4d9d90;
+  --hs-paper:#fff9ed;--hs-font:DongnePoster,"Apple SD Gothic Neo",sans-serif;
+  --holdem-felt-glow:#3bb7a2;--holdem-felt:#21a08e;--holdem-felt-deep:#128b7b;
+  --holdem-panel-bg:#0b5457bb;--holdem-seat-stack-text:#ffd477;--holdem-gold:#ffd477;
+  --holdem-seat-name-text:#fff9ed;--holdem-seat-label-bg:#102d40;
+  --hs-safe:max(8px,env(safe-area-inset-bottom));--hs-bar:calc(54px + env(safe-area-inset-top));
+  --hs-bottom:calc(118px + var(--hs-safe));--hs-board:51%;
+}
+#holdemgame[data-table-skin=sports][data-table-tier=standard] {
+  --hs-wall:#192f51;--hs-light:#345d88;--hs-navy:#132843;--hs-control:#324e71;
+  --hs-rail:#a5e9ff;--hs-deep:#60b8ed;--hs-line:#2264a1;--hs-base:#265789;
+  --holdem-felt-glow:#4dabe3;--holdem-felt:#3085c8;--holdem-felt-deep:#2364a5;
+  --holdem-panel-bg:#123d70cc;--holdem-seat-label-bg:#102643;
+  --hs-call:#abe5ff;--hs-call-shadow:#5a98bf
+}
+#holdemgame[data-table-skin=sports][data-table-tier=highroller] {
+  --hs-wall:#2b2047;--hs-light:#563e78;--hs-navy:#201b39;--hs-control:#514267;
+  --hs-rail:#ffe7a3;--hs-deep:#eca757;--hs-line:#9d653c;--hs-base:#90552c;
+  --holdem-felt-glow:#9b7bd0;--holdem-felt:#815db6;--holdem-felt-deep:#624994;
+  --holdem-panel-bg:#432876cc;--holdem-seat-label-bg:#291f42;
+  --hs-call:#fce5ad;--hs-call-shadow:#cda462
+}
+#holdemgame[data-table-skin=sports] .holdem-stage {background:radial-gradient(ellipse at 48% 36%,var(--hs-light),var(--hs-wall) 74%)}
+#holdemgame[data-table-skin=sports] .holdem-stage::before {
+  inset:10% -12% 1%;opacity:1;border-radius:50% / 37%;transform:rotate(-19deg);
+  background:none;box-shadow:0 0 0 2px #a4dcff14,0 0 0 14px var(--hs-wall),0 0 0 16px #a4dcff12,0 0 0 28px var(--hs-wall),0 0 0 30px #a4dcff14
+}
+#holdemgame[data-table-skin=sports] .hs-flags {display:block;position:absolute;top:-1.5%;left:50%;transform:translateX(-50%);width:min(100%,580px);height:10%;pointer-events:none;opacity:.92}
+#holdemgame[data-table-skin=sports] .holdem-topbar {
+  min-height:0;height:var(--hs-bar);padding:env(safe-area-inset-top) 6px 0;background:var(--hs-navy);
+  z-index:54
+}
+#holdemgame[data-table-skin=sports] .holdem-utility {position:relative;gap:2px;margin:auto;max-width:1000px}
+#holdemgame[data-table-skin=sports] .holdem-utility button {min-height:44px;min-width:44px;border:0;color:var(--hs-paper);background:none;border-radius:12px;box-shadow:none;padding:0 6px}
+#holdemgame[data-table-skin=sports] .holdem-exit-stack {min-width:44px;margin:0}
+#holdemgame[data-table-skin=sports] #holdem-leave-btn {font-size:0}
+#holdemgame[data-table-skin=sports] #holdem-leave-btn::before {content:"";display:inline-block;width:10px;height:10px;border:solid var(--hs-paper);border-width:0 0 2px 2px;transform:rotate(45deg)}
+#holdemgame[data-table-skin=sports] .holdem-spectator-chip {position:absolute;top:100%;left:2px;background:var(--hs-navy);color:#deedff;border-radius:5px;padding:3px;font-size:10px}
+#holdemgame[data-table-skin=sports] .hs-brand {display:block;flex:1;color:var(--hs-paper);font:900 clamp(16px,4.8vw,22px)/1 var(--hs-font);letter-spacing:-.045em}
+#holdemgame[data-table-skin=sports] .hs-brand span {color:#ff8151}
+#holdemgame[data-table-skin=sports] #holdem-settings-btn {width:auto}
+#holdemgame[data-table-skin=sports] .hs-cog {display:none}
+#holdemgame[data-table-skin=sports] .hs-shirt {display:flex;align-items:center;gap:6px;font-size:13px;font-weight:750;background:var(--hs-control);padding:7px 11px;border-radius:24px}
+#holdemgame[data-table-skin=sports] .hs-shirt svg {width:17px;fill:none;stroke:var(--hs-call);stroke-width:2;stroke-linejoin:round}
+#holdemgame[data-table-skin=sports] #holdem-tools-toggle {display:block;font:700 21px/1 system-ui}
+#holdemgame[data-table-skin=sports] #holdem-room-tools {display:none}
+#holdemgame[data-table-skin=sports].hs-tools-open #holdem-room-tools {
+  display:grid;position:absolute;right:0;top:calc(100% + 6px);z-index:2;background:var(--hs-navy);
+  width:175px;border-radius:16px;box-shadow:0 6px 22px #05122a66;padding:6px
+}
+#holdemgame[data-table-skin=sports] #holdem-room-tools button {width:100%;font-size:15px;text-align:left;padding-inline:14px}
+#holdemgame[data-table-skin=sports] #holdem-room-tools button:hover {background:var(--hs-control)}
+#holdemgame[data-table-skin=sports] #holdem-history-btn::after {content:" 핸드 기록";font-size:14px}
+#holdemgame[data-table-skin=sports] #holdem-rank-btn::after {content:" 보기"}
+#holdemgame[data-table-skin=sports] #holdem-hands-btn::after {content:" 보기"}
+#holdemgame[data-table-skin=sports] .holdem-settings-panel {
+  top:var(--hs-bar);right:max(6px,calc(50% - 485px));width:min(380px,calc(100vw - 12px));background:var(--hs-navy);
+  border-radius:0 0 20px 20px;max-height:calc(100dvh - var(--hs-bar) - var(--hs-safe))
+}
+#holdemgame[data-table-skin=sports] .holdem-settings-head {background:var(--hs-navy);font:900 17px/1.1 var(--hs-font)}
+#holdemgame[data-table-skin=sports] .hs-presets [aria-pressed=true] {background:var(--hs-main)}
+#holdemgame[data-table-skin=sports] :is(.holdem-profile-dialog,.holdem-buyin-dialog,.holdem-history-panel,.holdem-lobby-panel) {
+  background:var(--hs-navy);border:1px solid #ffffff29;border-radius:20px;color:var(--hs-paper)
+}
+#holdemgame[data-table-skin=sports] :is(.holdem-buyin-dialog,.holdem-profile-dialog,.holdem-history-panel) h2 {font-family:var(--hs-font)}
+#holdemgame[data-table-skin=sports] :is(.holdem-buyin-actions button,#holdem-profile-topup-confirm,#holdem-profile-refill-btn) {border-radius:12px}
+#holdemgame[data-table-skin=sports] :is(#holdem-buyin-confirm,#holdem-profile-topup-confirm,#holdem-profile-refill-btn,#holdem-table-start-btn) {
+  background:var(--hs-main);color:white;font-weight:900;border:0;border-radius:14px;box-shadow:0 4px 0 var(--hs-shadow)
+}
+#holdemgame[data-table-skin=sports] .holdem-table-wrap {inset:var(--hs-bar) 0 var(--hs-bottom);padding:0}
+#holdemgame[data-table-skin=sports] .holdem-table {
+  width:min(79vw,430px);height:min(85%,670px);aspect-ratio:auto;
+  border:clamp(8px,2.55vw,12px) solid transparent;border-radius:49% / 33.5%;
+  background:repeating-linear-gradient(118deg,#ffffff06 0 11%,transparent 11% 22%) padding-box,
+    linear-gradient(145deg,var(--holdem-felt-glow),var(--holdem-felt) 57%,var(--holdem-felt-deep)) padding-box,
+    linear-gradient(145deg,var(--hs-rail),var(--hs-deep)) border-box;
+  box-shadow:inset 0 0 0 2px var(--hs-line),inset 0 3px 10px #072f5555,0 2px 0 2px var(--hs-base),0 7px 0 #08234480,0 15px 32px #081b3455
+}
+#holdemgame[data-table-skin=sports] .holdem-table::before {inset:3% 4%;border:1.5px solid #e3fff366}
+#holdemgame[data-table-skin=sports] .holdem-table-info {top:21%;width:69%;display:grid;justify-content:center;grid-template-columns:auto auto;column-gap:6px;text-shadow:0 1px 2px #052a5466}
+#holdemgame[data-table-skin=sports] .holdem-table-info :is(span,strong) {color:#f6fff9;font-size:clamp(10px,2.8vw,13px);margin:0;line-height:1.28}
+#holdemgame[data-table-skin=sports] #holdem-hand-number {grid-column:span 2;font-size:10px;opacity:.88;letter-spacing:.5px}
+#holdemgame[data-table-skin=sports] .holdem-pot {
+  top:36%;display:flex;justify-content:center;align-items:center;gap:5px;border:0;
+  transform:translate(-50%,-50%);padding:7px 12px;white-space:nowrap;box-shadow:none
+}
+#holdemgame[data-table-skin=sports] .holdem-pot::before {
+  content:"";width:17px;aspect-ratio:1;border:1px solid #ffbf4e;border-radius:50%;
+  background:radial-gradient(circle,#ff9022 0 36%,#fff4c8 39% 46%,transparent 49%),repeating-conic-gradient(#ffeab3 0 25deg,#fc7b28 25deg 60deg);
+  box-shadow:0 2px 0 #ec9220;transform:translateY(-1px) scaleY(.9)
+}
+#holdemgame[data-table-skin=sports] .holdem-pot strong {font:900 clamp(16px,4.7vw,24px)/1 var(--hs-font)}
+#holdemgame[data-table-skin=sports] .holdem-pot span {font-size:0;color:#edfff8;margin:0}
+#holdemgame[data-table-skin=sports] .holdem-pot span::before {content:"팟";font-size:13px;letter-spacing:0}
+#holdemgame[data-table-skin=sports] .holdem-board {min-height:0;top:var(--hs-board);transform:translate(-50%,-50%);gap:clamp(3px,.95vw,5px)}
+#holdemgame[data-table-skin=sports] .holdem-board .holdem-card {--holdem-card-width:clamp(33px,min(10.85vw,6.2dvh),51px)}
+#holdemgame[data-table-skin=sports] .holdem-table-hint {top:63%;font-size:11px;max-width:75%;background:var(--holdem-panel-bg);color:var(--hs-paper)}
+#holdemgame[data-table-skin=sports] :is(.holdem-join-request-btn,.holdem-join-request-alert) {top:75%}
+#holdemgame[data-table-skin=sports] .holdem-table-start-btn {top:76%;z-index:19}
+
+/* Keep the same eight seats and action targets around the track. */
+#holdemgame[data-table-skin=sports] .holdem-seat {
+  --holdem-seat-avatar-size:clamp(34px,min(13.6vw,6.7dvh),58px);
+  width:clamp(60px,19.5vw,88px);min-height:0
+}
+#holdemgame[data-table-skin=sports] [data-relative-seat="0"] {top:97%;left:50%}
+#holdemgame[data-table-skin=sports] [data-relative-seat="1"] {top:78%;left:4%}
+#holdemgame[data-table-skin=sports] [data-relative-seat="2"] {top:51%;left:-2.6%}
+#holdemgame[data-table-skin=sports] [data-relative-seat="3"] {top:20%;left:4%}
+#holdemgame[data-table-skin=sports] [data-relative-seat="4"] {top:2%;left:50%}
+#holdemgame[data-table-skin=sports] [data-relative-seat="5"] {top:20%;left:96%}
+#holdemgame[data-table-skin=sports] [data-relative-seat="6"] {top:51%;left:102.6%}
+#holdemgame[data-table-skin=sports] [data-relative-seat="7"] {top:78%;left:96%}
+#holdemgame[data-table-skin=sports] .holdem-seat-avatar {width:var(--holdem-seat-avatar-size);height:var(--holdem-seat-avatar-size);background:var(--hs-paper);box-shadow:0 0 0 2px var(--hs-paper),0 4px 7px #0b24345c}
+#holdemgame[data-table-skin=sports] .holdem-seat-avatar-name {
+  width:100%;height:100%;max-height:none;display:block;border-radius:50%;color:transparent;
+  background:url("assets/rank-holdem.webp") var(--hs-x) var(--hs-y)/500% 400% no-repeat
+}
+#holdemgame[data-table-skin=sports] .is-empty .holdem-seat-avatar {background:var(--holdem-panel-bg);width:40px;height:40px;border:1.5px dashed #ffffff9c;box-shadow:none}
+#holdemgame[data-table-skin=sports] .holdem-seat-open-icon {background:none}
+#holdemgame[data-table-skin=sports] .holdem-seat-open-icon > *,#holdemgame[data-table-skin=sports] .holdem-seat-open-icon::after {display:none}
+#holdemgame[data-table-skin=sports] .holdem-seat-open-icon::before {inset:0;width:auto;height:auto;content:"+";font:400 26px/1.1 system-ui;background:none;box-shadow:none;color:#effeffbf}
+#holdemgame[data-table-skin=sports] .holdem-seat :is(.holdem-seat-name,.holdem-seat-stack) {
+  width:100%;margin:0;text-shadow:none;line-height:1.18;z-index:1;
+  font-size:clamp(11px,min(3.2vw,1.76dvh),14px);background:var(--holdem-seat-label-bg)
+}
+#holdemgame[data-table-skin=sports] .holdem-seat .holdem-seat-name {margin-top:-2px;border-radius:11px 11px 0 0;padding:5px 3px 1px}
+#holdemgame[data-table-skin=sports] .holdem-seat .holdem-seat-stack {font-family:var(--hs-font);font-weight:900;border-radius:0 0 11px 11px;padding:1px 0 5px;box-shadow:0 2px 0 #06142759}
+#holdemgame[data-table-skin=sports] .holdem-seat.is-folded {opacity:.78}
+#holdemgame[data-table-skin=sports] .holdem-seat:not(.is-me) .holdem-hole-cards {top:22%;left:75%;transform:none;z-index:2}
+#holdemgame[data-table-skin=sports] .holdem-seat:is([data-relative-seat="5"],[data-relative-seat="6"],[data-relative-seat="7"]) .holdem-hole-cards {left:auto;right:75%}
+#holdemgame[data-table-skin=sports] .holdem-seat:not(.is-me) .holdem-card.back {--holdem-card-width:clamp(15px,min(5.5vw,3.1dvh),24px)}
+#holdemgame[data-table-skin=sports] .holdem-seat:not(.is-me) .holdem-card.back + .back {margin-left:-6px}
+#holdemgame[data-table-skin=sports] .holdem-seat:is([data-relative-seat="2"],[data-relative-seat="6"]) .holdem-hole-cards {top:0;left:50%;right:auto;transform:translate(-50%,-56%)}
+#holdemgame[data-table-skin=sports] .holdem-seat:not(.is-me) .holdem-hole-cards.is-revealed-cards {top:0;left:50%;right:auto;transform:translate(-50%,-55%);z-index:24}
+#holdemgame[data-table-skin=sports] .holdem-seat[data-relative-seat="4"] .holdem-hole-cards.is-revealed-cards {top:20%;left:128%;transform:translate(-50%,0)}
+#holdemgame[data-table-skin=sports] .holdem-seat .holdem-seat-action {font-size:11px;min-width:36px;box-shadow:none;padding:3px 6px;left:50%;top:calc(100% + 12px)}
+#holdemgame[data-table-skin=sports] .holdem-seat-action:has(.holdem-seat-action-amount) {display:flex;gap:4px;align-items:center}
+#holdemgame[data-table-skin=sports] .holdem-seat-action-amount {font-size:1em;margin:0}
+#holdemgame[data-table-skin=sports] [data-relative-seat="4"] .holdem-seat-action {left:-60%;top:50%}
+#holdemgame[data-table-skin=sports] [data-relative-seat="0"] .holdem-seat-action {left:calc(100% + 40px);top:50%}
+#holdemgame[data-table-skin=sports] .holdem-seat[data-relative-seat="0"].is-me {
+  --holdem-seat-timer-x:calc(4px + var(--holdem-seat-avatar-size)/2);--holdem-seat-timer-y:50%;
+  --holdem-seat-avatar-size:clamp(30px,5.1dvh,48px);width:clamp(112px,33vw,154px);
+  display:grid;grid-template-columns:var(--holdem-seat-avatar-size) minmax(0,1fr);grid-template-rows:auto auto;
+  gap:0 4px;min-height:0;padding:4px 10px 4px 4px;border-radius:44px;
+  background:var(--holdem-seat-label-bg);box-shadow:0 3px 0 #07192599
+}
+#holdemgame[data-table-skin=sports].is-actioning:not(.is-raise-menu-open) .holdem-seat.is-me .holdem-seat-turn-timer:not(.urgent) {opacity:0}
+#holdemgame[data-table-skin=sports] .holdem-seat.is-me.is-active {outline:2px solid var(--holdem-gold);outline-offset:2px}
+#holdemgame[data-table-skin=sports] .holdem-seat.is-me .holdem-seat-avatar {grid-area:1/1/3/2}
+#holdemgame[data-table-skin=sports] .holdem-seat.is-me :is(.holdem-seat-name,.holdem-seat-stack) {grid-column:2;margin:0;padding:0;background:transparent;box-shadow:none;font-size:clamp(12px,3.55vw,15px)}
+#holdemgame[data-table-skin=sports] .holdem-seat.is-me .holdem-seat-name {grid-row:1;align-self:end}
+#holdemgame[data-table-skin=sports] .holdem-seat.is-me .holdem-seat-stack {grid-row:2;align-self:start}
+#holdemgame[data-table-skin=sports] .holdem-seat.is-me .holdem-seat-leave-badge {position:absolute;left:-50%;top:24%}
+#holdemgame[data-table-skin=sports] .holdem-seat.is-me .holdem-hole-cards {position:absolute;inset:auto auto calc(100% + 13px) 50%;grid-area:auto;transform:translateX(-50%);gap:6px}
+#holdemgame[data-table-skin=sports] .holdem-seat.is-me .holdem-card {--holdem-card-width:clamp(38px,min(15vw,7.4dvh),66px)}
+#holdemgame[data-table-skin=sports].is-actioning:not(.is-raise-menu-open) .holdem-seat.is-me .holdem-hero-hand-badge {display:none}
+
+/* The action summary shares a row with chat and the existing turn clock. */
+#holdemgame[data-table-skin=sports] .holdem-action-panel {bottom:calc(var(--hs-safe) + 5px);max-width:540px}
+#holdemgame[data-table-skin=sports] :is(.holdem-chat-toggle,.holdem-emoji-toggle) {
+  bottom:calc(var(--hs-safe) + 64px);left:max(8px,calc(50% - 270px));font-size:24px;text-shadow:none
+}
+#holdemgame[data-table-skin=sports] .holdem-emoji-toggle {margin-left:42px}
+#holdemgame[data-table-skin=sports].is-actioning:not(.is-raise-menu-open) .holdem-action-summary {
+  display:flex;min-height:54px;gap:2px;padding:0 10px 8px 87px
+}
+#holdemgame[data-table-skin=sports] .holdem-action-summary > div:first-child {flex:1;flex-direction:row;align-items:center;justify-content:center;gap:8px}
+#holdemgame[data-table-skin=sports] #holdem-action-label {color:var(--hs-call);font-size:13px;white-space:nowrap}
+#holdemgame[data-table-skin=sports] #holdem-hand-name {font:900 clamp(14px,4vw,18px)/1.2 var(--hs-font);color:var(--hs-paper)}
+#holdemgame[data-table-skin=sports] :is(.holdem-action,.holdem-pre-action) {
+  border:none;border-radius:15px;min-height:52px;background:var(--hs-control);color:var(--hs-paper);
+  font-family:var(--hs-font);font-weight:900;text-shadow:none;box-shadow:0 4px 0 #071c32
+}
+#holdemgame[data-table-skin=sports] :is(.holdem-action,.holdem-pre-action):is(.call,.check) {background:var(--hs-call);color:var(--hs-navy);box-shadow:0 4px 0 var(--hs-call-shadow)}
+#holdemgame[data-table-skin=sports] :is(.holdem-action,.holdem-pre-action):is(.raise,.bet,.allin) {background:var(--hs-main);color:white;box-shadow:0 4px 0 var(--hs-shadow)}
+#holdemgame[data-table-skin=sports] :is(.holdem-action,.holdem-pre-action):active {transform:translateY(2px);box-shadow:none}
+#holdemgame[data-table-skin=sports] .holdem-pre-action.is-queued {outline:3px solid #ffd05d;outline-offset:1px}
+#holdemgame[data-table-skin=sports] .holdem-raise-panel {background:var(--hs-navy);border-radius:18px}
+#holdemgame[data-table-skin=sports] #holdem-call-btn {flex-direction:row-reverse;gap:5px}
+#holdemgame[data-table-skin=sports] #holdem-call-btn .holdem-action-call-label {font-size:inherit;opacity:1}
+#holdemgame[data-table-skin=sports] #holdem-call-btn:has(.is-long-amount,.is-xl-amount) {flex-direction:column;gap:2px}
+#holdemgame[data-table-skin=sports] #holdem-call-btn:has(.is-long-amount,.is-xl-amount) .holdem-action-call-label {font-size:13px}
+@media (max-height:700px) {
+  #holdemgame[data-table-skin=sports] {--hs-bar:calc(46px + env(safe-area-inset-top));--hs-bottom:calc(101px + var(--hs-safe))}
+  #holdemgame[data-table-skin=sports] .holdem-seat :is(.holdem-seat-name,.holdem-seat-stack) {padding-block:1px}
+  #holdemgame[data-table-skin=sports] .holdem-seat.is-me .holdem-hole-cards {bottom:calc(100% + 7px)}
+  #holdemgame[data-table-skin=sports] .holdem-table-info {top:22%}
+  #holdemgame[data-table-skin=sports] .holdem-pot {top:35%;padding:4px 7px}
+  #holdemgame[data-table-skin=sports] .holdem-table-hint {top:64%;padding-block:2px}
+  #holdemgame[data-table-skin=sports] :is(.holdem-action,.holdem-pre-action) {min-height:45px}
+  #holdemgame[data-table-skin=sports].is-actioning:not(.is-raise-menu-open) .holdem-action-summary {min-height:46px;padding-bottom:4px}
+  #holdemgame[data-table-skin=sports] :is(.holdem-chat-toggle,.holdem-emoji-toggle) {bottom:calc(var(--hs-safe) + 52px)}
+}
+
+/* Keep utility overlays operable while a hand is live. */
+#holdemgame .holdem-topbar:has(#holdem-settings-btn[aria-expanded=true]) {z-index:55}
+#holdemgame[data-table-skin=sports] :is(.holdem-raise-top,#holdem-raise-slider,.holdem-quick-bets button) {border-radius:12px;background:var(--hs-control);color:var(--hs-paper)}
+#holdemgame[data-table-skin=sports] .holdem-quick-bets button[data-holdem-bet=allin] {background:#98394d;color:#fff7e6}
+#holdemgame[data-table-skin=sports] .holdem-quick-bets button.is-key-selected {outline:2px solid var(--hs-call);outline-offset:-2px}
+#holdemgame[data-table-skin=sports] .holdem-raise-custom-btn {background:var(--hs-main);color:white;border:0;border-radius:12px}
+#holdemgame[data-table-skin=sports] .holdem-turn-clock > span {background:conic-gradient(#ffcd62 calc(var(--holdem-timer-ratio)*1turn),transparent 0);transform:none}
+#holdemgame[data-table-skin=sports] .holdem-seat-turn-timer:not(.urgent)::after {bottom:3px;right:-7px}
+#holdemgame[data-table-skin=sports] .holdem-seat .holdem-seat-stack {letter-spacing:-.03em}
+#holdemgame[data-table-skin=sports] .holdem-seat:not(.is-me) .holdem-hole-cards.is-revealed-cards .holdem-card:not(.back) {--holdem-card-width:clamp(24px,min(8vw,4.6dvh),38px)}
+#holdemgame[data-table-skin=sports] .holdem-seat:not(.is-me):is([data-relative-seat="2"],[data-relative-seat="6"]) .holdem-seat-action {top:calc(100% + 10px)}
+#holdemgame[data-table-skin=sports] .holdem-seat[data-relative-seat="0"]:not(.is-me) .holdem-hole-cards {left:83%}
+#holdemgame[data-table-skin=sports] .holdem-seat[data-relative-seat="0"]:not(.is-me) {top:94%}
+/* Pin the payout to the seat so it cannot mask the winning board cards. */
+#holdemgame[data-table-skin=sports] .holdem-seat .holdem-winner-result {
+  top:48%;left:50%;min-width:0;gap:1px;width:max-content;max-width:100%;
+  filter:drop-shadow(0 3px 7px #06102488)
+}
+#holdemgame[data-table-skin=sports] .holdem-seat.is-me .holdem-winner-result {top:0;left:59%}
+#holdemgame[data-table-skin=sports] .holdem-winner-result strong {padding:2px 5px;border-width:1px;color:var(--hs-navy);background:#ffdc75;font:900 12px/1 var(--hs-font)}
+#holdemgame[data-table-skin=sports] .holdem-winner-result small {max-width:100%;font-size:10px;padding:2px 3px}
+#holdemgame[data-table-skin=sports] .holdem-winner-result .holdem-win-gain {max-width:100%;padding:2px;font-size:clamp(10px,3vw,13px);background:var(--hs-navy)}
+#holdemgame[data-table-skin=sports] .holdem-seat:is([data-relative-seat="2"],[data-relative-seat="6"]) .holdem-seat-status {inset:auto auto 100% 50%;transform:translateX(-50%)}
+#holdemgame[data-table-skin=sports] .holdem-seat.is-winner .holdem-seat-avatar {box-shadow:0 0 0 3px #ffd75f,0 0 20px #ffc63a9e}
+@media (max-height:690px) {
+  #holdemgame[data-table-skin=sports] .holdem-seat.is-me .holdem-hero-hand-badge {bottom:calc(100% + 1px);font-size:10px}
+  #holdemgame[data-table-skin=sports] .holdem-table-hint {top:62.8%;padding-block:1px;font-size:10px}
+  #holdemgame[data-table-skin=sports] .holdem-seat:not([data-relative-seat="0"]):not([data-relative-seat="4"]) .holdem-seat-action {padding:2px 4px;font-size:10px;top:calc(100% + 9px)}
+  #holdemgame[data-table-skin=sports] .holdem-seat[data-relative-seat="0"] .holdem-seat-action {top:50%;left:calc(100% + 36px)}
+  #holdemgame[data-table-skin=sports] .holdem-seat.is-me .holdem-card {--holdem-card-width:clamp(34px,min(14.5vw,6.65dvh),46px)}
+  #holdemgame[data-table-skin=sports] .holdem-seat :is(.holdem-seat-stack,.holdem-seat-name) {font-size:11px}
+  #holdemgame[data-table-skin=sports] .holdem-seat:not(.is-me) {--holdem-seat-avatar-size:clamp(30px,6dvh,40px)}
+  #holdemgame[data-table-skin=sports] .holdem-seat:not(.is-me) .holdem-seat-turn-timer:not(.urgent)::after {min-width:17px;height:17px;font-size:10px}
+  #holdemgame[data-table-skin=sports] .holdem-seat:not(.is-me) .holdem-hole-cards .holdem-card.back {--holdem-card-width:clamp(13px,2.6dvh,18px)}
+  #holdemgame[data-table-skin=sports] .holdem-seat .holdem-seat-action:has(.holdem-seat-action-amount) {gap:2px}
+}
+@media (max-height:540px) and (min-width:520px) {
+  #holdemgame[data-table-skin=sports] {--hs-bottom:calc(56px + var(--hs-safe));--hs-bar:calc(42px + env(safe-area-inset-top));--hs-board:52%}
+  #holdemgame[data-table-skin=sports] .holdem-table {width:min(75vw,630px);height:83%;border-width:6px}
+  #holdemgame[data-table-skin=sports] .holdem-seat {width:68px}
+  #holdemgame[data-table-skin=sports] .holdem-seat:not(.is-me) {--holdem-seat-avatar-size:29px}
+  #holdemgame[data-table-skin=sports] .holdem-seat[data-relative-seat="0"] {top:96%;left:58%}
+  #holdemgame[data-table-skin=sports] .holdem-seat[data-relative-seat="0"].is-me {width:115px}
+  #holdemgame[data-table-skin=sports] .holdem-seat.is-me .holdem-hole-cards {inset:50% calc(100% + 10px) auto auto;transform:translateY(-50%)}
+  #holdemgame[data-table-skin=sports] .holdem-seat.is-me .holdem-card {--holdem-card-width:clamp(28px,8.9dvh,42px)}
+  #holdemgame[data-table-skin=sports] .holdem-seat[data-relative-seat="4"] {top:5%}
+  #holdemgame[data-table-skin=sports] .holdem-seat:is([data-relative-seat="1"],[data-relative-seat="7"]) {top:84%}
+  #holdemgame[data-table-skin=sports] .holdem-seat:is([data-relative-seat="3"],[data-relative-seat="5"]) {top:14%}
+  #holdemgame[data-table-skin=sports] .holdem-seat:is([data-relative-seat="2"],[data-relative-seat="6"]) .holdem-hole-cards {top:6%;left:76%;right:auto;transform:none}
+  #holdemgame[data-table-skin=sports] .holdem-seat[data-relative-seat="6"] .holdem-hole-cards {left:auto;right:76%}
+  #holdemgame[data-table-skin=sports] .holdem-seat:not(.is-me):not([data-relative-seat="4"]):not([data-relative-seat="0"]) .holdem-seat-action {top:76%;left:155%}
+  #holdemgame[data-table-skin=sports] .holdem-seat:is([data-relative-seat="5"],[data-relative-seat="6"],[data-relative-seat="7"]):not(.is-me):not([data-relative-seat="0"]) .holdem-seat-action {left:-55%}
+  #holdemgame[data-table-skin=sports] .holdem-table-info {top:21%;left:33%;width:36%}
+  #holdemgame[data-table-skin=sports] .holdem-table-info :is(span,strong) {font-size:10px}
+  #holdemgame[data-table-skin=sports] .holdem-pot {top:26%;left:65%;padding:3px 6px}
+  #holdemgame[data-table-skin=sports] .holdem-pot strong {font-size:15px}
+  #holdemgame[data-table-skin=sports] .holdem-board .holdem-card {--holdem-card-width:clamp(27px,8.5dvh,40px)}
+  #holdemgame[data-table-skin=sports] .holdem-table-hint {top:69%;max-width:41%}
+  #holdemgame[data-table-skin=sports] .holdem-action-panel,#holdemgame[data-table-skin=sports] .holdem-pre-action-panel {width:min(64vw,500px);left:50%;right:auto;transform:translateX(-50%)}
+  #holdemgame[data-table-skin=sports].is-actioning:not(.is-raise-menu-open) .holdem-action-summary {position:absolute;left:calc(100% + 8px);top:-10px;flex-direction:column-reverse;min-width:80px;padding:0}
+  #holdemgame[data-table-skin=sports] .holdem-action-summary > div:first-child {flex-direction:column;gap:0}
+  #holdemgame[data-table-skin=sports] #holdem-action-label {font-size:10px}
+  #holdemgame[data-table-skin=sports] #holdem-hand-name {font-size:12px;max-width:90px}
+  #holdemgame[data-table-skin=sports] .holdem-chat-toggle,#holdemgame[data-table-skin=sports] .holdem-emoji-toggle {bottom:var(--hs-safe);left:max(4px,calc(50% - 345px))}
+  #holdemgame[data-table-skin=sports] .holdem-raise-panel {grid-template-rows:auto minmax(85px,1fr) auto;bottom:52px;gap:4px}
+  #holdemgame[data-table-skin=sports] #holdem-raise-slider {height:max(85px,calc(100dvh - 228px));min-height:85px}
+  #holdemgame[data-table-skin=sports] .holdem-quick-bets {gap:3px}
+  #holdemgame[data-table-skin=sports] .holdem-quick-bets button {min-height:clamp(34px,10dvh,44px)}
+}
+@media (max-height:540px) and (min-width:520px) and (max-width:680px) {
+  #holdemgame[data-table-skin=sports] .holdem-seat[data-relative-seat]:is([data-relative-seat="3"],[data-relative-seat="5"]):not(.is-me) .holdem-seat-action {top:calc(100% + 8px);left:50%}
+  #holdemgame[data-table-skin=sports] .holdem-pot {left:68%}
+  #holdemgame[data-table-skin=sports] .holdem-table-info {left:31%}
+}

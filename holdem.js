@@ -111,11 +111,13 @@ window.TexasHoldem = (function () {
   var PROFILE_TOP_UP_STORAGE_PREFIX = "dongne_holdem_profile_top_up:";
   var DEFAULT_CARD_FRONT_SKIN = "classic";
   var CARD_FRONT_SKINS = {
+    "sports": "동물 운동회",
     "classic": "\uAE30\uBCF8 \uC2A4\uD0A8",
     "four-color": "\uC0AC\uC0C9 \uC2A4\uD0A8"
   };
   var DEFAULT_CARD_BACK_SKIN = "lucky-clover";
   var CARD_BACK_SKINS = {
+    "sports": "동물 운동회",
     "lucky-clover": "럭키 클로버",
     "royal-candy": "로열 캔디",
     "moon-chip": "문칩",
@@ -143,6 +145,8 @@ window.TexasHoldem = (function () {
   var state = emptyState();
   var rawSnapshot = null;
   var moneyUnitMode = "chips";
+  var tableSkin = "classic";
+  var sportsSuits = null;
   var cardFrontSkin = DEFAULT_CARD_FRONT_SKIN;
   var cardBackSkin = DEFAULT_CARD_BACK_SKIN;
   var anyCallEventEnabled = false;
@@ -483,6 +487,7 @@ window.TexasHoldem = (function () {
 
   function restoreHoldemSettings() {
     var saved = readStoredHoldemSettings();
+    tableSkin = saved.tableSkin === "sports" ? "sports" : "classic";
     moneyUnitMode = saved.moneyUnitMode === "bb" ? "bb" : "chips";
     cardFrontSkin = normalizeCardFrontSkin(saved.cardFrontSkin);
     cardBackSkin = normalizeCardBackSkin(saved.cardBackSkin);
@@ -4568,7 +4573,7 @@ window.TexasHoldem = (function () {
     return '<span class="holdem-card ' + suit.color + classSuffix + '" data-suit="' + card.suit +
       '" data-rank="' + esc(card.rank) +
       '"' + attrs + ' role="img" aria-label="' + esc(suit.label + " " + card.rank) + '">' +
-      '<span class="holdem-card-rank rank" aria-hidden="true">' + cardRankSvg(card.rank) + '</span>' +
+      '<span class="holdem-card-rank rank" aria-hidden="true" data-value="' + esc(card.rank) + '">' + cardRankSvg(card.rank) + '</span>' +
       '<span class="holdem-card-mark mark" aria-hidden="true">' + cardSuitSvg(card.suit) + '</span>' +
       '</span>';
   }
@@ -4814,7 +4819,11 @@ window.TexasHoldem = (function () {
   }
 
   function avatarNameHtml(nick) {
-    return '<span class="holdem-seat-avatar-name">' + esc(text(nick, 40) || "＋") + '</span>';
+    var key = "holdem" + nick, slot = 0;
+    for (var ch of key) slot = (Math.imul(slot, 31) + ch.codePointAt(0)) >>> 0;
+    slot %= 20;
+    return '<span class="holdem-seat-avatar-name" style="--hs-x:' + (slot % 5 * 25) +
+      '%;--hs-y:' + (Math.floor(slot / 5) * 100 / 3) + '%">' + esc(text(nick, 40) || "＋") + '</span>';
   }
 
   function profileTarget() {
@@ -6025,8 +6034,64 @@ window.TexasHoldem = (function () {
     playTimerWarningSfx();
   }
 
+  // A preset changes the whole table in one write. Later card choices
+  // override just that side; rendering and seat updates never reset them.
+  function selectTableSkin(id) {
+    if (id !== "classic" && id !== "sports") return;
+    tableSkin = id;
+    cardFrontSkin = id === "sports" ? "sports" : DEFAULT_CARD_FRONT_SKIN;
+    cardBackSkin = id === "sports" ? "sports" : DEFAULT_CARD_BACK_SKIN;
+    writeStoredHoldemSettings({ tableSkin: id, cardFrontSkin: cardFrontSkin, cardBackSkin: cardBackSkin });
+    renderSettings();
+  }
+
+  function renderSuitPreview(suit) {
+    var list = $("holdem-suit-preview");
+    if (!list || !/^[shdc]$/.test(suit)) return;
+    list.innerHTML = ["A","K","Q","J","10","9","8","7","6","5","4","3","2"].map(function (rank) {
+      return cardHtml({ rank: rank, suit: suit });
+    }).join("") + cardHtml(null, "back");
+    Array.prototype.forEach.call(root().querySelectorAll("[data-holdem-suit]"), function (button) {
+      button.setAttribute("aria-pressed", String(button.getAttribute("data-holdem-suit") === suit));
+    });
+  }
+
+  function applyTableSkin() {
+    var screen = root();
+    if (!screen || !screen.dataset) return;
+    screen.dataset.tableSkin = tableSkin;
+    // Keep the current SVG suit readable offline and during image loading.
+    if (cardFrontSkin === "sports" && !sportsSuits && typeof Image !== "undefined") {
+      sportsSuits = new Image();
+      sportsSuits.onload = function () { screen.classList.add("has-sports-suits"); };
+      sportsSuits.onerror = function () {
+        // Retry on a later render, without polling an unavailable asset every frame.
+        setTimeout(function () { sportsSuits = null; }, 30000);
+      };
+      sportsSuits.src = "assets/holdem/suit-sports.webp";
+    }
+    if (!settingsOpen || !screen.querySelectorAll) return;
+    Array.prototype.forEach.call(screen.querySelectorAll("[data-holdem-theme]"), function (button) {
+      button.setAttribute("aria-pressed", String(button.getAttribute("data-holdem-theme") === tableSkin));
+    });
+    var sample = $("holdem-sample");
+    if (sample && !sample.firstChild) {
+      sample.innerHTML = ["As","Kh","Qd","Jc"].map(function (code) {
+        return cardHtml({ rank: code[0], suit: code[1] });
+      }).join("") + cardHtml(null, "back");
+      renderSuitPreview("s");
+    }
+  }
+
+  function setRoomTools(open) {
+    var trigger = $("holdem-tools-toggle");
+    if (trigger) trigger.setAttribute("aria-expanded", String(open));
+    if (root()) root().classList.toggle("hs-tools-open", open);
+  }
+
   function renderSettings() {
     show("holdem-settings-panel", settingsOpen);
+    applyTableSkin();
     var settingsButton = $("holdem-settings-btn");
     if (settingsButton) settingsButton.setAttribute("aria-expanded", settingsOpen ? "true" : "false");
     applyCardFrontSkin();
@@ -6929,7 +6994,8 @@ window.TexasHoldem = (function () {
       callAmountNode.className = "holdem-action-call-amount holdem-action-amount-fit" + actionAmountFitClass(callAmount);
     }
     setText("holdem-action-label", hasPreAction ? "미리 선택" : state.actingSeat === state.heroSeat ? "내 차례" : "행동 선택");
-    setText("holdem-hand-name", hasPreAction ? "차례가 오면 자동 실행" : state.handName || "패를 확인하세요");
+    var current = hasMove && !state.handName ? heroCurrentHand() : null;
+    setText("holdem-hand-name", hasPreAction ? "차례가 오면 자동 실행" : state.handName || (current && current.name) || "패를 확인하세요");
 
     show("holdem-raise-panel", hasMove && canSize && raiseMenuOpen);
     if (canSize) syncRaiseControls();
@@ -7650,6 +7716,13 @@ window.TexasHoldem = (function () {
     var screen = root();
     if (!screen || !event.target || !event.target.closest) return;
     unlockHoldemAudio();
+    if (event.target.closest("#holdem-tools-toggle")) {
+      settingsOpen = false;
+      renderSettings();
+      setRoomTools(!screen.classList.contains("hs-tools-open"));
+      return;
+    }
+    if (screen.classList.contains("hs-tools-open")) setRoomTools(false);
 
     if (event.target.id === "holdem-history-backdrop") {
       closeHandHistory();
@@ -7699,6 +7772,14 @@ window.TexasHoldem = (function () {
       reserveFoldReveal(String(button.getAttribute("data-holdem-reveal-cards") || "")
         .split(",")
         .map(function (value) { return integer(value, -1); }));
+      return;
+    }
+    if (button.hasAttribute("data-holdem-theme")) {
+      selectTableSkin(button.getAttribute("data-holdem-theme"));
+      return;
+    }
+    if (button.hasAttribute("data-holdem-suit")) {
+      renderSuitPreview(button.getAttribute("data-holdem-suit"));
       return;
     }
     if (button.hasAttribute("data-money-unit-mode")) {
@@ -7948,6 +8029,10 @@ window.TexasHoldem = (function () {
       renderSettings();
       return;
     }
+    if (event.key === "Escape" && root() && root().classList.contains("hs-tools-open")) {
+      setRoomTools(false);
+      return;
+    }
     if (event.key === "Escape" && root() && root().classList.contains("is-chat-open")) {
       setChatOpen(false);
       return;
@@ -8069,6 +8154,7 @@ window.TexasHoldem = (function () {
     leave();
     api = nextApi;
     restoreHoldemSettings();
+    setRoomTools(false);
     applyCardBackSkin();
     active = true;
     connected = true;
