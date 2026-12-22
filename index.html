@@ -34,7 +34,7 @@
 })();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
-<meta name="app-build" content="20261222-animal-club-v1">
+<meta name="app-build" content="20261222-animal-attendance-v2">
 <title>동네 운동회 게임방</title>
 <meta property="og:type" content="website">
 <meta property="og:title" content="동네 운동회 게임방">
@@ -96,7 +96,10 @@
 </head>
 <body>
 <section id="animalgame" class="screen hidden" aria-label="동물팡">
-  <button slot="online" id="animal-online-btn" type="button" aria-haspopup="dialog" aria-controls="lobby-online-modal" data-online-label>접속자 확인 중</button>
+  <button slot="online" id="animal-online-btn" type="button" aria-haspopup="dialog" aria-controls="lobby-online-modal">
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3"/><path d="M2 19c0-6 14-6 14 0M16 5a3 3 0 0 1 0 6m2 3c2 .4 4 2 4 5"/></svg>
+    <span data-online-label="접속자">접속자 확인 중</span>
+  </button>
 </section>
 <section id="foodgame" class="screen hidden" aria-label="간식 찾기"></section>
 <template id="food-template">

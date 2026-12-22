@@ -220,18 +220,19 @@ test("Animal Pang shows live lobby attendance and opens the shared roster withou
     assert.ok(fits, width + "×" + height);
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  assert.equal(await online.innerText(), "온라인 2명");
+  assert.equal(await online.innerText(), "접속자 2명");
   await online.tap();
   const names = page.locator("#lobby-online-list .online-item");
   assert.deepEqual(await names.allTextContents(), ["산들 (나)", "가을"]);
   await page.evaluate(() => lobbyCallbacks.onPresence([{ nick: "산들" }, { nick: "보리" }, { nick: "별" }]));
   assert.deepEqual(await names.allTextContents(), ["산들 (나)", "보리", "별"]);
   await page.tap("#lobby-online-modal .modal-close");
-  assert.equal(await online.innerText(), "온라인 3명");
+  assert.equal(await online.innerText(), "접속자 3명");
   await page.evaluate(() => lobbyCallbacks.onStatus("TIMED_OUT"));
-  assert.equal(await online.innerText(), await page.locator("#lobby-online-count").textContent());
+  assert.equal(await online.innerText(), "접속자 3명 · 확인 중");
+  assert.equal(await page.locator("#lobby-online-count").textContent(), "온라인 3명 · 확인 중");
   await page.evaluate(() => lobbyCallbacks.onPresence([{ nick: "산들" }]));
-  assert.equal(await online.innerText(), "온라인 1명");
+  assert.equal(await online.innerText(), "접속자 1명");
   assert.deepEqual(await state(), initial);
 });
 

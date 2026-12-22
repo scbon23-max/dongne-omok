@@ -1177,9 +1177,11 @@
     Object.keys(ids).forEach(function (id) {
       var el = $(id); if (el) el.textContent = total;
     });
-    var label = "온라인 " + total + "명";
-    if (lobbyMode && lobbyPresenceStale) label = total ? label + " · 확인 중" : "접속자 확인 중";
-    document.querySelectorAll("[data-online-label]").forEach(function (el) { el.textContent = label; });
+    document.querySelectorAll("[data-online-label]").forEach(function (el) {
+      var label = (el.dataset.onlineLabel || "온라인") + " " + total + "명";
+      if (lobbyMode && lobbyPresenceStale) label = total ? label + " · 확인 중" : "접속자 확인 중";
+      el.textContent = label;
+    });
     var ln = $("lobby-online-num"); if (ln) ln.textContent = lobbyPeople().length;
   }
   function renderLobbyOnline() {
