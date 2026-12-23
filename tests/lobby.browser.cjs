@@ -117,6 +117,33 @@ test("compact entry keeps the full-size login controls within reach and opens th
   assert.equal(await page.evaluate(() => localStorage.getItem("omok_auth")), null);
 });
 
+test("the lobby opens the same snack guide without starting a daily run", async t => {
+  const page = await lobby(t);
+  await page.evaluate(() => {
+    window.guideCalls = [];
+    const rpc = window.SB.rpc;
+    window.SB.rpc = (name, args) => {
+      if (name === "food_hunt_daily" || name === "food_hunt_share") guideCalls.push(name);
+      return rpc(name, args);
+    };
+  });
+  await page.tap("#lobby-menu-btn");
+  await page.tap("#menu-rules-btn");
+  await page.tap('[data-rules="food"]');
+  await page.waitForSelector("#snack-guide[open]");
+  assert.ok(await page.isHidden("#foodgame"));
+  assert.ok(await page.isHidden("#rules-modal"));
+  await page.selectOption(".guide-menu select", "4");
+  await page.locator(".guide-practice .guide-cell").nth(1).tap();
+  assert.match(await page.innerText(".guide-answer"), /정답/);
+  await page.selectOption(".guide-menu select", "7");
+  assert.equal(await page.innerText(".guide-next"), "로비로");
+  await page.tap(".guide-next");
+  await page.waitForSelector("#snack-guide", { state: "detached" });
+  assert.ok(await page.isVisible("#lobby"));
+  assert.deepEqual(await page.evaluate(() => window.guideCalls), []);
+});
+
 test("six direct choices fit on mobile, with read-only previews and one shared ranking hub", async t => {
   const page = await lobby(t);
   assert.deepEqual(await page.locator("#lobby [data-game]").evaluateAll(nodes => nodes.map(n => n.dataset.game)),

@@ -5706,6 +5706,7 @@
     var ctrl = gameController(game);
     if (ctrl && ctrl.rules) {
       var content = ctrl.rules();
+      if (typeof content.open === "function") return content.open(localAssetUrl);
       if ($("rules-title")) $("rules-title").textContent = content.title || (gameName(game) + " 규칙");
       $("rules-body").innerHTML = content.html || "";
     } else if (game === "alk") buildAlkRules();

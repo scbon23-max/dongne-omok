@@ -292,6 +292,77 @@ test("all nine rows and the action buttons fit compact portrait screens", async 
     );
   }
 });
+test("guide teaches distance with no turns, shares or access to daily targets", async (t) => {
+  const p = await room(t, false, false);
+  await p.click(".tile");
+  await p.waitForFunction(() => screenNode.shadowRoot.getElementById("tries").textContent === "1회");
+  const state = () => p.evaluate(() => ({
+    calls, sends, board, tries: screenNode.shadowRoot.getElementById("tries").textContent,
+    cells: [...screenNode.shadowRoot.querySelectorAll(".tile")].map(el => el.getAttribute("aria-label")),
+  }));
+  const before = await state();
+  await p.click("#rules");
+  assert.ok(await p.isVisible("#snack-guide[open]"));
+  assert.equal(await p.locator(".guide-menu option").count(), 8);
+  assert.ok(await p.isHidden(".guide-prev"));
+  await p.keyboard.press("ArrowRight");
+  assert.deepEqual(await p.locator(".guide-grid").evaluateAll(grids =>
+    grids.map(grid => grid.querySelectorAll(".marked").length)), [4, 8]);
+  await p.click(".guide-next");
+  await p.waitForSelector(".guide-path.turn .checked .art.f2.ready");
+  await p.click(".guide-next");
+  assert.deepEqual(await p.locator(".guide-example .open").allTextContents(), ["1", "2"]);
+  await p.click(".guide-next");
+  const keys = p.locator(".guide-practice button.guide-cell");
+  assert.equal(await keys.count(), 9);
+  await keys.nth(6).click();
+  assert.equal(await keys.nth(6).textContent(), "3");
+  await keys.nth(1).click();
+  assert.match(await p.textContent(".guide-answer"), /정답/);
+  assert.equal(await p.locator(".guide-grid [aria-disabled=true]").count(), 9);
+  await p.click(".guide-retry");
+  assert.equal(await p.locator(".guide-grid .closed").count(), 7);
+  await p.selectOption(".guide-menu select", "7");
+  assert.equal(await p.textContent(".guide-next"), "게임으로");
+  await p.click(".guide-next");
+  assert.ok(await p.isHidden("#snack-guide"));
+  assert.deepEqual(await state(), before);
+  await p.click("#rules");
+  assert.equal(await p.textContent(".guide-count"), "1 / 8");
+  await p.keyboard.press("Escape");
+  await p.waitForSelector("#snack-guide", { state: "hidden" });
+  assert.ok(await p.isVisible("#rules"));
+  assert.deepEqual(await state(), before);
+});
+
+test("the illustrated guide fits small phones and landscape without clipping the controls", async (t) => {
+  const p = await room(t);
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await p.click("#rules");
+  for (const [width, height] of [[320, 568], [375, 667], [390, 844], [430, 932], [568, 320], [844, 390]]) {
+    await p.setViewportSize({ width, height });
+    const errors = await p.evaluate(() => {
+      const dialog = screenNode.shadowRoot.getElementById("snack-guide");
+      const menu = dialog.querySelector("select");
+      const content = dialog.querySelector(".guide-content");
+      const problems = [];
+      for (let pos = 0; pos < menu.options.length; pos++) {
+        menu.selectedIndex = pos;
+        menu.dispatchEvent(new Event("change"));
+        if (content.scrollWidth > content.clientWidth || content.scrollHeight > content.clientHeight + 1)
+          problems.push([pos + 1, "overflow", content.scrollHeight - content.clientHeight]);
+        for (const control of dialog.querySelectorAll("button:not([hidden]), select")) {
+          const r = control.getBoundingClientRect();
+          if (r.top < 0 || r.bottom > innerHeight || r.height < 44 || r.width < 44)
+            problems.push([pos + 1, control.className]);
+        }
+      }
+      return problems;
+    });
+    assert.deepEqual(errors, [], width + "x" + height);
+  }
+});
+
 test("arrow keys move without playing, Enter reveals the hinted distance", async (t) => {
   const p = await room(t);
   await p.locator(".tile").first().focus();

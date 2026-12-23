@@ -48,7 +48,7 @@ window.FoodHunt = (function () {
       cancel();
       if (id === "finish" || !popup.open) $("panel-back").hidden = true;
       else if (active("finish")) $("panel-back").hidden = false;
-      for (const panel of ["book", "help", "finish", "trial-panel"]) $(panel).hidden = panel !== id;
+      for (const panel of ["book", "finish", "trial-panel"]) $(panel).hidden = panel !== id;
       $("title").textContent = title;
       if (!popup.open) popup.showModal();
       popup.scrollTop = 0;
@@ -61,7 +61,6 @@ window.FoodHunt = (function () {
       if (!popup.open) cancel();
     });
     $("close").onclick = close;
-    $("rules").onclick = () => show("help", "간식 찾는 법");
     return {
       show,
       close,
@@ -260,8 +259,235 @@ window.FoodHunt = (function () {
   function template() {
     return document.getElementById("food-template").content;
   }
+  // These examples never inspect today's board. Only the little practice grid accepts taps.
+  function guidePages() {
+    const food = (id) => '<span class="guide-food" data-food="' + id + '"></span>';
+    const arrow = '<svg class="guide-arrow" viewBox="0 0 34 34" aria-hidden="true"><path fill="currentColor" d="M2 14h18l-6-6 5-5 14 14-14 14-5-5 6-6H2Z"/></svg>';
+    const finger = `<svg class="guide-finger" viewBox="0 0 62 68" aria-hidden="true">
+      <circle cx="18" cy="16" r="13" fill="#ffcd49" stroke="#fff8ef" stroke-width="3"/>
+      <path d="M12 38V16a6 6 0 0 1 12 0v12a6 6 0 0 1 11 2c3-4 10-2 10 3 6-3 11 1 11 7v6q0 10-8 17H22L4 44c-5-7 1-13 8-6Z" fill="#fff" stroke="#0e2a3a" stroke-width="3.4" stroke-linejoin="round"/>
+      <path d="M24 28v7m11-5v7m10-4v7" stroke="#0e2a3a" stroke-width="3" stroke-linecap="round"/></svg>`;
+    function cell(value, extra = "") {
+      const style = value === "*" ? "closed" : typeof value === "number" ? "open d" + value : "hit";
+      return `<span class="guide-cell ${style} ${extra}">${value === "*" ? "" : value}</span>`;
+    }
+    const group = (...items) => '<div class="guide-row">' + items.join("") + '</div>';
+    const figure = (label, alt, image, note) => `<section class="guide-example">
+      <p>${label}</p><div class="guide-picture" role="img" aria-label="${alt}">${image}</div>
+      <p class="guide-detail">${note}</p></section>`;
+    const pick = '<span class="guide-pick">' + cell("*", "marked") + finger + '</span>';
+    const cake = cell(food(2), "checked");
+    function ring(n) {
+      const size = 2 * n + 1;
+      const cells = Array.from({ length: size * size }, (_, i) => {
+        const d = Math.abs(i % size - n) + Math.abs(Math.floor(i / size) - n);
+        return d === 0 ? cell(n) : cell("*", d === n ? "marked" : "muted");
+      });
+      return `<div class="guide-grid" style="--size:${size}">${cells.join("")}</div>`;
+    }
+    const route = (turn) => `<div class="guide-path${turn ? " turn" : ""}">
+      <div>${cell(2)}<span>출발</span></div>${arrow}
+      <div>${turn ? cake : cell("*")}<span>1칸</span></div>${arrow}
+      <div>${cell("*", "marked")}<span>2칸</span></div></div>`;
+    const chip = (name, value) => `<div class="guide-chip">${name}<strong>${value}</strong></div>`;
+    return [
+      {
+        topic: "첫 칸 열기",
+        title: "별 속에 숨은 <em>간식 3개</em>",
+        note: "시간제한은 없어요. 천천히 찾아요.",
+        body: figure("먼저 <b>아무 별이나</b> 눌러요",
+          "별을 누르면 숫자가 나오거나 간식을 찾아요.",
+          group(pick, arrow, cell(2), "<span>또는</span>", cell(food(0))),
+          "새 칸을 열 때만 시도가 1회 늘어요.") +
+          figure("간식은 <b>위쪽 세 자리</b>에 모여요",
+            "예를 들어 김밥, 케이크, 치킨을 찾으면 완성입니다.",
+            group(food(0), food(2), food(1)), "세 자리를 다 채우면 끝이에요.")
+      },
+      {
+        topic: "숫자의 뜻",
+        title: "숫자는 <em>거리</em>예요",
+        note: "가장 가까운 숨은 간식까지 세요.",
+        body: figure("<b>1</b>이면 바로 옆이에요",
+          "가운데 1의 위, 아래, 왼쪽, 오른쪽 네 곳이 후보예요.", ring(1),
+          "위·아래·왼쪽·오른쪽 중 한 곳에 있어요.") +
+          figure("<b>2</b>면 두 칸 떨어져 있어요",
+            "가로세로로 두 칸 가거나 한 칸씩 꺾어 가면 닿는 여덟 곳에 노란 테두리가 있어요.",
+            ring(2), "이 그림에선 노란 별 중에 숨어 있어요.")
+      },
+      {
+        topic: "칸 세는 법",
+        title: "출발 칸은 <em>빼고</em> 세요",
+        note: "위아래나 좌우로 한 칸씩 세어 보세요.",
+        body: figure("옆 칸부터 <b>하나, 둘</b>",
+          "숫자 2에서 오른쪽으로 한 칸, 다시 오른쪽으로 한 칸 이동해요.",
+          route(false), "중간 칸은 누르지 않고 지나가도 돼요.") +
+          figure("대각선은 <b>가로 1칸 + 세로 1칸</b>",
+            "숫자 2에서 오른쪽의 찾은 케이크가 첫 칸, 그 아래 별이 두 번째 칸이에요.",
+            route(true), "숫자 칸도, 찾은 케이크도 한 칸이에요.")
+      },
+      {
+        topic: "숫자가 바뀌는 이유",
+        title: "왜 <em>1이 2</em>가 됐을까요?",
+        note: "찾은 간식은 빼고 거리를 다시 재요.",
+        body: figure("찾기 전 · <b>오른쪽 별</b>을 열어요",
+          "숫자 1 옆의 별을 열어 케이크를 찾는 예시입니다.",
+          group(cell(1), pick, cell("*")), "가까운 간식까지 한 칸이라 1이에요.") +
+          figure("케이크 발견 · <b>다음 간식까지 두 칸</b>",
+            "같은 자리의 1이 2로 바뀌었어요. 찾은 케이크 바로 옆에 다음 간식이 숨어 있어요.",
+            group(cell(2), cake, cell("*", "marked")), "처음 눌렀던 칸이 1에서 2로 바뀌어요.")
+      },
+      {
+        topic: "직접 해 보기",
+        title: "<em>마지막 간식</em>을 찾아봐요",
+        note: "두 숫자에서 모두 한 칸인 별을 찾아요.",
+        practice: true,
+        body: `<div class="guide-practice">
+          <div class="guide-grid" role="group" aria-label="마지막 간식 하나 찾기 연습"></div>
+          <p class="guide-answer" role="status"></p>
+          <button type="button" class="guide-retry">다시 연습</button>
+          <p class="guide-detail">오늘 기록에는 남지 않아요.</p>
+        </div>`
+      },
+      {
+        topic: "오늘의 판과 이어하기",
+        title: "<em>하루 한 번</em> 같은 판에 도전!",
+        body: figure("오늘 안에 다시 오면 <b>이어서</b> 해요",
+          "찾은 간식 한 개와 두 번의 시도가 그대로 남아 있어요.",
+          group(food(0), chip("발견", "1 / 3"), chip("시도", "2회")),
+          "매일 밤 12시(한국 시간)에 새 판이 열려요.") +
+          figure("<b>연습판</b>이 뜨면 다시 연결해요",
+            "연습판이라면 연결을 복구한 뒤 오늘의 판으로 돌아가세요.",
+            group('<span class="guide-label">다시 연결</span>', arrow, '<span class="guide-label dark">오늘의 판으로</span>'),
+            "연습판은 순위와 도감에 남지 않아요.")
+      },
+      {
+        topic: "기록과 순위",
+        title: "<em>적게 열수록</em> 높은 순위!",
+        note: "세 개를 다 찾았을 때의 시도 횟수로 겨뤄요.",
+        body: figure("<b>6번</b>에 찾으면 8번보다 앞서요",
+          "예시 순위. 여섯 번이 1위, 여덟 번인 두 사람은 공동 2위예요.",
+          group(chip("1위", "6회"), chip("공동 2위", "8회"), chip("공동 2위", "8회")),
+          "시도 횟수가 같으면 공동 순위예요.") +
+          figure("오른쪽 위 <b>기록·순위</b>를 눌러요",
+            "기록·순위에서 날짜를 바꾸면 그날의 순위가 보여요.",
+            group('<span class="guide-label">기록·순위</span>', arrow, '<span class="guide-date">‹ 오늘 ›</span>'),
+            "날짜를 바꾸면 지난 기록도 볼 수 있어요.")
+      },
+      {
+        topic: "도감과 톡방 공유",
+        title: "간식은 <em>도감</em>에, 기록은 <em>톡방</em>에",
+        body: figure("아래 <b>간식 도감</b>에서 찾은 간식을 눌러요",
+          "예를 들어 케이크를 세 번 발견했다면 발견 횟수와 날짜를 볼 수 있어요.",
+          group(food(2), chip("딸기 케이크", "3회 발견")),
+          "몇 번, 언제 찾았는지 볼 수 있어요.") +
+          figure("완주 후 <b>오늘의 결과 보기</b>에서 공유해요",
+            "결과에서 운동회 톡방에 공유를 누르면 동운이가 메인방에 오늘의 기록과 순위를 보내요.",
+            '<span class="guide-label share">운동회 톡방에 공유</span>',
+            "하루 한 번, 직접 눌러야 메인방에 보내요.")
+      }
+    ];
+  }
+
+  // Two snacks are already found outside this 3x3 window. The last snack is
+  // one step from both corners. Use the game's distance rules and no account API.
+  function guidePractice(content, art) {
+    const grid = content.querySelector(".guide-grid");
+    const answer = content.querySelector(".guide-answer");
+    const cells = Array.from({ length: 9 }, (_, i) => Math.floor(i / 3) * columns + i % 3);
+    let play;
+    function draw(board) {
+      grid.querySelectorAll("button").forEach((button, i) => {
+        const item = board.opened.find(c => c.i === cells[i]);
+        const hit = item?.food !== undefined;
+        const label = hit ? names[item.food] : item ? item.d + "칸" : "별";
+        button.className = "guide-cell " + (hit ? "hit" : item ? "open d" + item.d : "closed");
+        button.setAttribute("aria-label", (Math.floor(i / 3) + 1) + "행 " + (i % 3 + 1) + "열 " + label);
+        button.setAttribute("aria-disabled", String(!!item || board.done));
+        if (hit) button.replaceChildren(art(item.food));
+        else button.textContent = item?.d ?? "";
+      });
+    }
+    cells.forEach(i => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.onclick = () => {
+        if (button.getAttribute("aria-disabled") === "true") return;
+        const board = play(i);
+        draw(board);
+        answer.textContent = board.done
+          ? "정답! 두 숫자 사이에 케이크가 있어요."
+          : "여기서는 " + board.opened.at(-1).d + "칸이에요. 위쪽 두 숫자 1 사이를 살펴보세요.";
+        answer.classList.toggle("correct", board.done);
+      };
+      grid.appendChild(button);
+    });
+    function reset() {
+      play = practiceBoard([columns - 1, cellCount - 1, 1], [0, 1, 2]);
+      play(columns - 1);
+      play(cellCount - 1);
+      play(0);
+      draw(play(2));
+      answer.textContent = "별을 직접 눌러 보세요.";
+      answer.classList.remove("correct");
+    }
+    content.querySelector(".guide-retry").onclick = reset;
+    reset();
+  }
+
+  function openGuide(dialog, art, exitLabel) {
+    const pages = guidePages();
+    const find = selector => dialog.querySelector(selector);
+    const content = find(".guide-content"), menu = find("select");
+    const prev = find(".guide-prev"), next = find(".guide-next");
+    let page;
+    menu.replaceChildren(...pages.map(({ topic }, i) => new Option(i + 1 + ". " + topic, String(i))));
+    function show(index) {
+      page = index;
+      menu.selectedIndex = page;
+      const lesson = pages[page];
+      find(".guide-count").textContent = page + 1 + " / " + pages.length;
+      find(".guide-progress").innerHTML = pages.map((_, i) => i <= page ? '<i class="lit"></i>' : '<i></i>').join("");
+      content.setAttribute("aria-atomic", String(!lesson.practice));
+      content.innerHTML = `<h2>${lesson.title}</h2>${lesson.note ? "<p>" + lesson.note + "</p>" : ""}
+        <div class="guide-examples">${lesson.body}</div>`;
+      content.querySelectorAll(".guide-food").forEach(holder => holder.append(art(Number(holder.dataset.food))));
+      if (lesson.practice) guidePractice(content, art);
+      content.scrollTop = 0;
+      prev.hidden = page === 0;
+      next.textContent = page === pages.length - 1 ? exitLabel : "다음";
+      if (prev.hidden && dialog.getRootNode().activeElement === prev) next.focus({ preventScroll: true });
+    }
+    find(".guide-close").onclick = () => dialog.close();
+    menu.onchange = () => show(menu.selectedIndex);
+    prev.onclick = () => { if (page > 0) show(page - 1); };
+    next.onclick = () => page + 1 < pages.length ? show(page + 1) : dialog.close();
+    dialog.onkeydown = event => {
+      if (event.target === menu || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key === "ArrowLeft" && page > 0) show(page - 1);
+      if (event.key === "ArrowRight" && page + 1 < pages.length) show(page + 1);
+    };
+    show(0);
+    dialog.showModal();
+    next.focus({ preventScroll: true });
+  }
+
   function rules() {
-    return { title: "간식 찾기 규칙", html: template().querySelector(".food-guide").outerHTML };
+    return {
+      title: "간식 찾기 규칙",
+      open(assetUrl) {
+        // The game screen is hidden in the lobby. Mount only the guide, not a daily run.
+        const host = document.createElement("div");
+        document.body.appendChild(host);
+        const root = prepare(host, assetUrl);
+        const dialog = template().querySelector("#snack-guide").cloneNode(true);
+        root.appendChild(dialog);
+        dialog.addEventListener("close", () => {
+          host.remove();
+          document.getElementById("lobby-menu-btn")?.focus({ preventScroll: true });
+        }, { once: true });
+        openGuide(dialog, makeArt(assetUrl), "로비로");
+      }
+    };
   }
   function prepare(screen, assetUrl) {
     if (screen.shadowRoot) return screen.shadowRoot;
@@ -307,6 +533,7 @@ window.FoodHunt = (function () {
       clearTimeout(prizeTimer);
       gameRequest.cancel();
       panel.close();
+      if ($("snack-guide").open) $("snack-guide").close();
       window.removeEventListener("online", resume);
       document.removeEventListener("visibilitychange", resume);
       screen.removeEventListener("keydown", onKey);
@@ -314,12 +541,13 @@ window.FoodHunt = (function () {
       api.leave();
     }
     function onKey(event) {
-      if (event.key !== "Escape" || $("popup").open) return;
+      if (event.key !== "Escape" || $("popup").open || $("snack-guide").open) return;
       if (!$("celebrate").hidden) dismissPrize();
       else leave();
     }
     screen.addEventListener("keydown", onKey);
     $("back").onclick = leave;
+    $("rules").onclick = () => openGuide($("snack-guide"), art, "게임으로");
     root.querySelector("main").focus({ preventScroll: true });
     const panel = dialogs($);
     const current = () =>

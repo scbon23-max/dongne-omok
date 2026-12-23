@@ -34,7 +34,7 @@
 })();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
-<meta name="app-build" content="20261222-game-entry-v1">
+<meta name="app-build" content="20261223-snack-guide-v1">
 <title>동네 운동회 게임방</title>
 <meta property="og:type" content="website">
 <meta property="og:title" content="동네 운동회 게임방">
@@ -125,7 +125,7 @@
 <div class="board-space"><div class="grid" id="grid" role="group" aria-label="가로 7칸 세로 9칸"></div></div>
 <div class="actions">
  <button id="open-book" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>간식 도감</button>
- <button id="rules"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.5 2.6Q12 12.5 12 14M12 17h.01"/></svg>놀이 방법</button>
+ <button id="rules" type="button" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.5 2.6Q12 12.5 12 14M12 17h.01"/></svg>놀이 방법</button>
 </div>
 <button id="celebrate" type="button" hidden aria-label="발견 효과 닫기"><span class="rays"></span><span id="burst"></span><span id="prize"></span><strong id="cheer"></strong><span id="progress"></span></button>
 </main>
@@ -136,18 +136,6 @@
   <p>테스트 판은 순위와 도감에 반영되지 않아요.<br>제목을 다시 누르면 공식 판으로 돌아갈 수 있어요.</p>
   <button type="button" class="main trial-start">테스트 시작</button>
   <button type="button" class="main" id="trial-return" hidden>공식 판으로 돌아가기</button>
- </section>
- <section id="help" hidden>
- <div class="food-guide">
-  <p><strong>별을 눌러 간식 3개를 찾아요!</strong></p>
-  <p>숫자 <b>2</b> = 가장 가까운 숨은 간식까지 <b>2칸</b></p>
-  <div class="steps" role="img" aria-label="숫자 2에서 출발해 오른쪽 케이크까지 한 칸, 거기서 아래 쿠키까지 두 칸">
-   <span>출발</span><b>2</b><i>→</i><b class="cake">🍰</b><span>1칸</span>
-   <i>↓</i><b class="target">🍪</b><span>2칸</span>
-  </div>
-  <p>상하좌우로 세요. <b>대각선은 2칸!</b></p>
-  <p class="food-tip">찾은 케이크도 <b>1칸</b>! 다시 누를 필요 없어요.</p>
- </div>
  </section>
  <section id="book" hidden>
  <div id="book-index" hidden>
@@ -180,6 +168,26 @@
  <p id="feedback" role="status"></p>
  <div class="finish-links"><button id="result-book">내 도감</button><button id="result-rank">기록·순위</button></div>
  </section>
+</dialog>
+<dialog id="snack-guide" aria-label="간식 찾기 놀이 방법">
+ <div class="guide-shell">
+  <div class="guide-bar">
+   <strong>놀이 방법 <span class="guide-count"></span></strong>
+   <label class="guide-menu">목차
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+    <select aria-label="놀이 방법 목차"></select>
+   </label>
+   <button type="button" class="guide-close">닫기
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19" stroke="currentColor" stroke-linecap="round" stroke-width="3"/></svg>
+   </button>
+  </div>
+  <div class="guide-progress" aria-hidden="true"></div>
+  <div class="guide-content" aria-live="polite" aria-atomic="true"></div>
+  <footer>
+   <button type="button" class="guide-prev">이전</button>
+   <button type="button" class="guide-next">다음</button>
+  </footer>
+ </div>
 </dialog>
 </template>
 
