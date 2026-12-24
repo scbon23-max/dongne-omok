@@ -330,8 +330,8 @@ test("one hub keeps play intact, switches every leaderboard and loads the full a
     window.actions = [];
     SB.rpc = async (name,args) => {
       actions.push([name,args.p_action,args.p_cell,args.p_send]);
-      // First rotating lineup. Earlier days only use the six original animals.
-      const today = "2026-12-23";
+      // The first day with the new red panda and other atlas-based pets.
+      const today = "2026-12-25";
       if (name === "food_hunt_daily") return {data:{
         nickname:"산들",day:today,done:false,opened:[],history:[{day:"2026-12-21",score:6}],
         stats:{count:1,best:6,avg:6}
@@ -371,6 +371,30 @@ test("one hub keeps play intact, switches every leaderboard and loads the full a
     return [normal,reaction];
   }));
   assert.ok(faces.length && faces.every(([a,b])=>a !== b));
+  const panda = await page.locator("#animalgame .tile .p14").first().evaluate(async el => {
+    const tile = el.closest(".tile");
+    const frame = () => {
+      const css = getComputedStyle(el);
+      return [css.backgroundImage, css.backgroundPosition, css.backgroundSize];
+    };
+    const normal = frame();
+    tile.classList.add("reacting");
+    const reaction = frame();
+    tile.classList.remove("reacting");
+    const img = new Image();
+    img.src = "animal-pang/red-panda.webp";
+    await img.decode();
+    return {normal, reaction, shape: img.width / img.height};
+  });
+  assert.equal(panda.shape, 2);
+  assert.match(panda.normal[0], /red-panda\.webp/);
+  assert.equal(panda.reaction[0], panda.normal[0]);
+  assert.notEqual(panda.normal[1], panda.reaction[1]);
+  const avatar = await page.locator(".rg-row .rg-pet14").first().evaluate(el => {
+    const css = getComputedStyle(el);
+    return [css.backgroundImage, css.backgroundPosition, css.backgroundSize];
+  });
+  assert.deepEqual(avatar, panda.normal);
   for (const id of ["omok","alk","holdem"]) {
     await page.tap(".rg-games [data-val=" + id + "]");
     await page.waitForSelector(".rg-portrait." + id);

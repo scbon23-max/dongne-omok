@@ -80,7 +80,7 @@ window.RankHub = (() => {
   function avatar(id, {slot}) {
     if (id === "food") return snack(slot);
     const animal = id === "animal";
-    if (animal && slot < 6) return pet(slot);
+    if (animal && (slot < 6 || slot === 14)) return pet(slot);
     const index = animal ? slot - 6 : slot, cols = animal ? 7 : 5;
     return '<i aria-hidden="true" class="rg-art rg-portrait ' + id + '" style="--x:' +
       (index % cols * 100 / (cols - 1)) + '%;--y:' + (Math.floor(index / cols) * 100 / 3) + '%"></i>';

@@ -98,6 +98,16 @@
   background-size: 303.56% auto;
   background-position: 98.3% 100%;
 }
+/* The red panda uses a horizontal pair, including before the other reactions load. */
+#pang-day .p14 {
+  --source: url("red-panda.webp");
+  --reaction-sheet: var(--source);
+  background-size: 221% auto;
+  background-position: 4.3% 50%;
+}
+#pang-day :is(.reacting, .celebrating) .p14 {
+  background-position-x: 95.7%;
+}
 /* Cosmetic only. The parent .ball remains free for swaps, hints and falls. */
 @media (prefers-reduced-motion: no-preference) {
   #pang-day .tile .pet.idling {
@@ -1882,7 +1892,7 @@ button:disabled {
   background-position-y: calc(var(--fy) + 66.666667%);
 }
 @media (prefers-reduced-motion: no-preference) {
-  #pang-day .friend.idling {
+  #pang-day :is(.friend, .p14).idling {
     transform-origin: 50% 80%;
     animation: panda-peek 680ms ease-in-out;
   }

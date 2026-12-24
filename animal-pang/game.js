@@ -1529,7 +1529,7 @@ window.AnimalPang = (() => {
     let lineup;
     function face(type) {
       const pet = lineup[type];
-      if (pet < 6) return art(pet);
+      if (pet < 6 || pet === 14) return art(pet);
       const slot = pet - 6;
       return '<i class="pet friend p' + pet + '" style="--fx:' + ((slot % 7) * 100 / 6) +
         '%;--fy:' + (Math.floor(slot / 7) * 100 / 3) + '%"></i>';
