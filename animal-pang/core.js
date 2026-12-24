@@ -335,24 +335,69 @@
     "레서판다", "공룡", "고래", "기린", "강아지", "물범",
   ];
   const petRotationStart = 20261223;
-  const palettes = [[0, 6, 14], [1, 7, 12], [2, 8, 15], [3, 9, 16], [4, 10, 17, 18], [5, 11, 13, 19]];
+  const {
+    고양이, 여우, 레서판다, 강아지, 병아리, 곰, 사자, 기린, 판다, 양, 물범,
+    펭귄, 코끼리, 고래, 코알라, 토끼, 돼지, 개구리, 거북이, 공룡,
+  } = Object.fromEntries(species.map((name, id) => [name, id]));
+
+  function petShuffle(items, block, salt) {
+    const pool = items.slice();
+    let n = Math.imul(block + 1, 0x9e3779b1) + Math.imul(salt, 0x85ebca6b);
+    for (let j = pool.length - 1; j > 0; j--) {
+      n ^= n << 13;
+      n ^= n >>> 17;
+      n ^= n << 5;
+      const k = Math.floor(((n >>> 0) * (j + 1)) / 4294967296);
+      [pool[j], pool[k]] = [pool[k], pool[j]];
+    }
+    return pool;
+  }
+
+  // Each trio has one extra appearance per four days, shared equally over 12 days.
+  // Only the first pet can clash with the preceding column. Repeated pets occupy
+  // alternating days, so even two repeats can always fit on opposite days.
+  function trio(block, salt, pets, previous, avoid) {
+    const extra = petShuffle(pets, Math.floor(block / 3), salt)[block % 3];
+    const [a, b] = pets.filter((p) => p !== extra);
+    const orders = [
+      [extra, a, extra, b], [extra, b, extra, a],
+      [a, extra, b, extra], [b, extra, a, extra],
+    ];
+    return petShuffle(orders, block, salt + 10).find((order) =>
+      !previous || order.every((pet, day) => pet !== pets[0] || previous[day] !== avoid)
+    );
+  }
+
+  function petBlock(block) {
+    // Dog replaces an orange pet. Cat/fox can only take chick/bear, leaving
+    // lion/giraffe for red panda/dog and keeping both away from bear.
+    const warm = [고양이, 여우, 레서판다, 강아지];
+    const accent = [...petShuffle([병아리, 곰], block, 1), ...petShuffle([사자, 기린], block, 2)];
+    const order = petShuffle([0, 1, 2, 3], block, 3);
+    const orange = order.map((i) => warm[i]);
+    const neutral = trio(block, 4, [판다, 양, 물범], orange, 강아지);
+    const blue = trio(block, 5, [펭귄, 코끼리, 고래], neutral, 판다);
+    const pink = trio(block, 6, [코알라, 토끼, 돼지], blue, 펭귄);
+    const green = trio(block, 7, [개구리, 거북이, 공룡]);
+    return order.map((i, d) => [orange[d], pink[d], green[d], blue[d], accent[i], neutral[d]]);
+  }
+
   function dailyPets(seed) {
-    // Preserve the original faces on pre-rotation rounds resumed past midnight.
+    // Freeze the two published rotations, including games resumed after midnight.
     if (seed < petRotationStart) return [0, 1, 2, 3, 4, 5];
-    const ordinal = Date.UTC(Math.floor(seed / 10000), Math.floor(seed / 100) % 100 - 1, seed % 100) / 86400000;
-    return palettes.map((group, i) => {
-      // Shuffle each colour separately. Every animal gets a turn every 3 or 4 days.
-      const day = ordinal + i, pool = group.slice(), block = Math.floor(day / group.length);
-      let n = Math.imul(block + 1, 0x9e3779b1) ^ Math.imul(i + 1, 0x85ebca6b);
-      for (let j = pool.length - 1; j > 0; j--) {
-        n ^= n << 13;
-        n ^= n >>> 17;
-        n ^= n << 5;
-        const k = (n >>> 0) % (j + 1);
-        [pool[j], pool[k]] = [pool[k], pool[j]];
-      }
-      return pool[ordinal % pool.length];
-    });
+    if (seed === 20261223) return [6, 7, 15, 16, 10, 11];
+    if (seed === 20261224) return [6, 12, 2, 9, 4, 13];
+    const date = Date.UTC(Math.floor(seed / 10000), Math.floor(seed / 100) % 100 - 1, seed % 100);
+    const offset = (date - Date.UTC(2026, 11, 25)) / 86400000;
+    const block = Math.floor(offset / 4);
+    const days = petBlock(block);
+    // Compare only with the previous block's fixed last day. Never replay history.
+    if (block > 0 && offset % 4 < 2) {
+      const last = petBlock(block - 1)[3];
+      if (days[0].filter((pet, i) => pet === last[i]).length >= 4)
+        [days[0], days[1]] = [days[1], days[0]];
+    }
+    return days[offset % 4];
   }
   const core = { create, restore, stats, board, species, dailyPets, petRotationStart };
   if (typeof module !== "undefined" && module.exports) module.exports = core;

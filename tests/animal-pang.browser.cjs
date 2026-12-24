@@ -3,7 +3,7 @@ const test = require("node:test"),
   assert = require("node:assert/strict");
 const fs = require("node:fs"),
   path = require("node:path");
-const { create, restore, stats } = require("../animal-pang/core.js");
+const { create, restore, stats, dailyPets } = require("../animal-pang/core.js");
 const base = path.join(__dirname, "..");
 const index = fs
   .readFileSync(path.join(base, "index.html"), "utf8")
@@ -1601,13 +1601,13 @@ test("Square match explains the two extra hits and targets remaining gold before
   assert.equal(await game.locator(".hit-fx").count(), 0);
   assert.deepEqual(errors, []);
 });
-test("Midnight preserves only the last started run, resumes it, saves yesterday once and switches to today", async (t) => {
+test("Midnight keeps the Dec 24 faces when resuming, saves once and switches to the new Dec 25 palette", async (t) => {
   const { page, game, tiles, errors } = await phone(t);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await game.locator(".return").tap();
   await page.evaluate(() => {
     localStorage.removeItem("animal-pang-v1:fixture");
-    window.today = "2026-12-21";
+    window.today = "2026-12-24";
     Date.now = () => Date.parse(window.today + "T12:00:00+09:00");
     window.sent = [];
     window.gameRequest = async (action, day, id, stats) => {
@@ -1628,7 +1628,17 @@ test("Midnight preserves only the last started run, resumes it, saves yesterday 
     };
     window.startRound();
   });
-  const engine = create(seed);
+  const engine = create(20261224);
+  const checkFaces = async (day) => {
+    const lineup = dailyPets(day);
+    const faces = await tiles.evaluateAll((all) =>
+      all.map(el => [Number(el.dataset.ball) % 6, el.querySelector(".pet").className.split(" ")]),
+    );
+    assert.equal(faces.length, 63);
+    for (const [type, classes] of faces) assert.ok(classes.includes("p" + lineup[type]));
+  };
+  await game.locator(".with-reactions").waitFor();
+  await checkFaces(20261224);
   const move = async () => {
     const [a, b] = engine.hint();
     engine.play(a, b);
@@ -1638,7 +1648,7 @@ test("Midnight preserves only the last started run, resumes it, saves yesterday 
   };
   await move();
   await page.evaluate(() => {
-    window.today = "2026-12-22";
+    window.today = "2026-12-25";
     document.dispatchEvent(new Event("visibilitychange"));
   });
   assert.match(await game.locator(".daily").innerText(), /어제/);
@@ -1648,24 +1658,26 @@ test("Midnight preserves only the last started run, resumes it, saves yesterday 
   await page.evaluate(() => window.startRound());
   await game.locator(".with-reactions").waitFor();
   assert.equal(await game.locator("#pd-left").textContent(), "18");
+  await checkFaces(20261224);
   await game.locator(".ranks").tap();
-  await page.locator(".rg-current").filter({hasText:"12월 21일"}).waitFor();
+  await page.locator(".rg-current").filter({hasText:"12월 24일"}).waitFor();
   assert.ok(await page.locator(".rg-share").isHidden());
   await page.locator(".rg-exit").tap();
   while (engine.game.left) await move();
   const sent = await page.evaluate(() => window.sent);
   assert.deepEqual(sent, [
-    ["start", "2026-12-21", sent[0][2], null],
-    ["finish", "2026-12-21", sent[0][2], 20],
+    ["start", "2026-12-24", sent[0][2], null],
+    ["finish", "2026-12-24", sent[0][2], 20],
   ]);
   assert.match(await game.locator(".standings").innerText(), /어제.*1위/);
   assert.ok(await game.locator(".actions .share").isHidden());
   await game.locator(".again").tap();
   await game.locator(".tile").first().waitFor();
   assert.equal(await game.locator("#pd-left").textContent(), "20");
+  await checkFaces(20261225);
   assert.deepEqual(
     await tiles.evaluateAll((all) => all.map((el) => Number(el.dataset.ball))),
-    create(seed + 1).game.b,
+    create(20261225).game.b,
   );
   assert.deepEqual(errors, []);
 });
