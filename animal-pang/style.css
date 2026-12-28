@@ -1722,6 +1722,11 @@ button:disabled {
   margin-right: auto;
   overflow-wrap: anywhere;
 }
+#pang-day .daily.event {
+  color: var(--ink);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
 #pang-day .ranks,
 #pang-day .restart {
   color: #a33512;

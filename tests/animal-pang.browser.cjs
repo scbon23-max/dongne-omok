@@ -429,6 +429,109 @@ async function phone(t, powers = [], iphone = false) {
   await game.locator(".with-reactions").waitFor();
   return { page, game, tiles, errors };
 }
+async function eventPhone(t, tries, failure) {
+  const ui = await phone(t);
+  await ui.page.emulateMedia({ reducedMotion: "reduce" });
+  await ui.game.locator(".return").tap();
+  await ui.page.evaluate(({ tries, failure }) => {
+    localStorage.clear();
+    window.today = "2026-12-31";
+    Date.now = () => Date.parse(window.today + "T12:00:00+09:00");
+    window.starts = [];
+    const runs = new Set();
+    window.gameRequest = async (action, day, id, stats) => {
+      const d = day || window.today;
+      if (action === "start") {
+        window.starts.push(id);
+        if (failure === "other-device") tries = 10;
+        if (!runs.has(id) && tries >= 10) throw Error("attempt_limit");
+        if (!runs.has(id)) tries++;
+        runs.add(id);
+        if (failure === "lost-receipt" && window.starts.length === 1) throw Error("timeout");
+      }
+      const event = d === "2026-12-31";
+      return {
+        day:d, today:window.today, seed:Number(d.replaceAll("-","")), attempt_limit:event ? 10 : null,
+        mine:event && tries ? {tries,best:Math.max(12000,stats?.score || 0),place:1} : null,
+        status:event && tries ? "ready" : "unavailable", people:[], history:[],
+      };
+    };
+    window.startRound();
+  }, { tries, failure });
+  await ui.game.locator(".daily").filter({hasText:"이벤트"}).waitFor();
+  return ui;
+}
+test("Event: first move, restart, final attempt, resume and the next midnight", async t => {
+  const { page, game, tiles, errors } = await eventPhone(t,8);
+  const text = () => game.locator(".daily").innerText();
+  assert.match(await text(),/2\/10회 남음/);
+  assert.deepEqual(await page.evaluate(()=>window.starts),[]);
+  await game.locator(".punch").tap();
+  await tiles.first().tap();
+  await game.locator(".restart:enabled").waitFor();
+  assert.match(await text(),/1\/10회 남음/);
+  await game.locator(".restart").tap();
+  assert.match(await game.locator("#restart-note").innerText(),/남은 도전 1회/);
+  await game.locator(".confirm-restart").tap();
+  const engine = create(20261231);
+  const move = async () => {
+    const [a,b] = engine.hint();
+    engine.play(a,b);
+    await tiles.nth(a).tap();
+    await tiles.nth(b).tap();
+    await game.locator(engine.game.left ? ".score-replay:enabled" : ".cover:not([hidden])").waitFor();
+  };
+  await move();
+  assert.match(await text(),/마지막 도전 중/);
+  assert.ok(await game.locator(".restart").isDisabled());
+  await game.locator(".return").tap();
+  await page.evaluate(()=>window.startRound());
+  await game.locator(".daily").filter({hasText:"마지막 도전 중"}).waitFor();
+  assert.equal(await game.locator("#pd-left").textContent(),"19");
+  while (engine.game.left) await move();
+  const starts = await page.evaluate(()=>window.starts);
+  assert.equal(new Set(starts).size,2);
+  assert.equal(starts[1],starts[2]);
+  assert.equal(await game.locator(".again").textContent(),"오늘 도전 완료");
+  assert.ok(await game.locator(".again").isDisabled());
+  assert.ok(await game.locator(".history").isEnabled());
+  assert.ok(await game.locator(".finish .share").isEnabled());
+  await page.evaluate(()=>{
+    window.today="2027-01-01";
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await game.locator(".daily").filter({hasText:"오늘 첫 도전"}).waitFor();
+  assert.ok(await game.locator(".cover").isHidden());
+  assert.deepEqual(errors,[]);
+});
+test("Event: tenth attempt retries with the same ID after a lost receipt", async t => {
+  const {page,game,tiles,errors} = await eventPhone(t,9,"lost-receipt");
+  await game.locator(".punch").tap();
+  await tiles.first().tap();
+  await game.locator(".retry").tap();
+  await game.locator(".daily").filter({hasText:"마지막 도전 중"}).waitFor();
+  const starts = await page.evaluate(()=>window.starts);
+  assert.equal(starts.length,2);
+  assert.equal(starts[0],starts[1]);
+  assert.ok(await game.locator(".restart").isDisabled());
+  assert.ok(await game.locator(".punch").isDisabled());
+  assert.deepEqual(errors,[]);
+});
+test("Event: last attempt already used on another device cannot start a playable round", async t => {
+  const {page,game,tiles,errors} = await eventPhone(t,9,"other-device");
+  await game.locator(".punch").tap();
+  await tiles.first().tap();
+  await game.locator(".finish h3").filter({hasText:"오늘의 도전 끝"}).waitFor();
+  assert.ok(await game.locator(".again").isDisabled());
+  assert.ok(await game.locator(".restart").isDisabled());
+  assert.equal(await game.locator(".board").getAttribute("inert"),"");
+  assert.ok(await game.locator(".history").isEnabled());
+  await game.locator(".return").tap();
+  await page.evaluate(()=>window.startRound());
+  await game.locator(".finish h3").filter({hasText:"오늘의 도전 끝"}).waitFor();
+  assert.equal(await page.evaluate(()=>window.starts.length),1);
+  assert.deepEqual(errors,[]);
+});
 test("Idle gestures pick 5–10 different tiles every 5–10 seconds without changing the round", async (t) => {
   const { page, game, tiles, errors } = await phone(t, allBadges);
   await game.locator(".return").tap();

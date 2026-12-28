@@ -55,7 +55,7 @@ window.AnimalPang = (() => {
   const squareStar =
     '<svg class="square-star" viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path fill="#ffce41" stroke="#fffce0" stroke-width="2" stroke-linejoin="round" d="M16 2L20 11L30 12L23 19L25 29L16 24L7 29L9 19L2 12L12 11Z"/></svg>';
   // These examples use the actual sprites and badges, without touching the playable board.
-  function guidePages({ hint, paw, replay, restart, speaker, vibration, rotatingPets }) {
+  function guidePages({ hint, paw, replay, restart, speaker, vibration, rotatingPets, limit }) {
     const arrow =
       '<svg class="lesson-arrow" viewBox="0 0 36 36" aria-hidden="true"><path d="M3 14h16l-6-6 5-5 15 15-15 15-5-5 6-6H3Z" fill="currentColor"/></svg>';
     const finger = `<svg class="lesson-finger" viewBox="0 0 62 68" aria-hidden="true">
@@ -343,7 +343,7 @@ window.AnimalPang = (() => {
       },
       {
         topic: "이어하기와 다시하기",
-        title: "<em>몇 번이든</em> 도전해요",
+        title: limit ? "오늘은 <em>총 " + limit + "회</em> 도전해요" : "<em>몇 번이든</em> 도전해요",
         note: "첫 이동이나 냥펀치부터 1회로 세요",
         examples: [
           example(
@@ -1011,7 +1011,7 @@ window.AnimalPang = (() => {
 <button class="ranks" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-7h4v7m2 0V5h4v15m2 0v-10h4v10"/></svg>기록·순위</button>
 </div>
 <div class="recordbar">
-  <span class="daily">오늘의 기록</span>
+  <span class="daily" aria-live="polite">오늘의 기록</span>
   <button class="restart" type="button" aria-haspopup="dialog" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v6h-6M20 10a8.5 8.5 0 1 0 .2 4"/></svg>다시하기</button>
   <div class="feedback-controls">
 <button class="sound" type="button" id="pd-vibration" aria-label="진동" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7.5" y="3" width="9" height="18" rx="2"/><path d="M11 18h2"/><path class="shake" d="M4.5 7Q2.5 12 4.5 17M19.5 7Q21.5 12 19.5 17M1.5 9Q.5 12 1.5 15M22.5 9Q23.5 12 22.5 15"/><path class="no-shake" d="M3 3l18 18"/></svg></button>
@@ -1276,6 +1276,10 @@ window.AnimalPang = (() => {
       renderSummary();
     }
     const carrying = () => run.day !== server.today;
+    // The server sets the limit for the play date, regardless of the device clock.
+    const limit = () => carrying() ? null : server.attempt_limit;
+    const remaining = () => limit() ? Math.max(0, limit() - (server.mine?.tries || 0)) : Infinity;
+    const exhausted = () => !run.moves.length && remaining() === 0;
     function carryInto(today) {
       if (!run.moves.length || !yesterday(run.day, today) || (!game.left && saved)) return false;
       clock = formatDay();
@@ -1331,9 +1335,14 @@ window.AnimalPang = (() => {
         server = data;
         clock = observed;
         begin(data.seed, previous);
+        const resume = run.moves.length && (!carrying() || !game.left);
+        // Resolve a possibly lost first-move receipt before enabling a limited board.
+        const verifyStart = resume && limit() && game.left;
+        if (verifyStart && !(await syncRun())) return;
+        if (!valid() || n !== loadId) return;
         field.hidden = false;
         loading.hidden = true;
-        if (run.moves.length && (!carrying() || !game.left)) syncRun();
+        if (resume && !verifyStart) syncRun();
         else scheduleStatus();
         stopTimer = setInterval(() => {
           if (valid() && !locked && !document.hidden) needsNewDay();
@@ -1349,7 +1358,7 @@ window.AnimalPang = (() => {
     function renderRestart() {
       restart.lastChild.textContent = carrying() ? "오늘 판" : "다시하기";
       restart.hidden = !game.left;
-      restart.disabled = locked || !run.moves.length || !game.left || sharing;
+      restart.disabled = locked || !run.moves.length || !game.left || sharing || remaining() === 0;
       if (!restartBox.open) return;
       const status = $(".restart-status");
       status.hidden = !pending && !failed;
@@ -1360,20 +1369,28 @@ window.AnimalPang = (() => {
           : "";
       confirmRestart.disabled = pending || restart.disabled;
       $("#restart-title").textContent = carrying() ? "어제 판을 그만둘까요?" : "처음부터 다시 할까요?";
+      $("#restart-note").innerText = limit()
+        ? "이번 판은 미완료로 남아요.\n새 판에서 첫 수를 두면 1회가 줄어요.\n남은 도전 " + remaining() + "회"
+        : "이번 판은 미완료로 남아요.\n최고 기록과 도전 횟수는 그대로예요.";
       confirmRestart.textContent = carrying() ? "오늘 판 시작" : failed ? "저장 후 다시하기" : "다시하기";
     }
     function renderSummary() {
       renderRestart();
       const mine = server.mine;
       const late = carrying();
-      $(".daily").textContent = failed ? "기록 저장 대기 중" : late ? "어제 마지막 판" : summary(mine);
-      $(".standings").textContent = failed
+      const capped = remaining() === 0;
+      $(".daily").classList.toggle("event", !!limit());
+      $(".daily").textContent = failed ? "기록 저장 대기 중" : late ? "어제 마지막 판"
+        : !limit() ? summary(mine) : capped && game.left && run.moves.length ? "마지막 도전 중 · 0회 남음"
+        : "이벤트 · " + remaining() + "/" + limit() + "회 남음";
+      $(".standings").textContent = exhausted() ? (mine?.best ? "현재 " + place(mine) : "완주 기록 없음") : failed
         ? "저장하지 못했어요. 다시 저장을 눌러 주세요."
         : !saved
           ? "기록을 저장하고 있어요…"
           : (late ? "어제 · " : "") + summary(mine) + " · " + place(mine);
-      $(".again").textContent = failed ? "다시 저장" : late ? "오늘 판 시작" : "한 판 더";
-      $(".again").disabled = sharing || (!saved && !failed);
+      $(".again").textContent = failed ? "다시 저장" : late ? "오늘 판 시작" : capped
+        ? "오늘 도전 완료" : limit() ? "한 판 더 · " + remaining() + "회 남음" : "한 판 더";
+      $(".again").disabled = sharing || (!failed && (!saved || capped));
       for (const b of root.querySelectorAll(".share")) {
         b.hidden = late;
         b.disabled = sharing || pending || failed || !["ready", "expired"].includes(server.status);
@@ -1394,7 +1411,8 @@ window.AnimalPang = (() => {
         data = { ...data, today: server.today, status: "unavailable" };
       if (data.today !== server.today) clock = formatDay();
       server = data;
-      renderSummary();
+      if (exhausted()) result();
+      else renderSummary();
       scheduleStatus();
     }
     function scheduleStatus() {
@@ -1487,21 +1505,33 @@ window.AnimalPang = (() => {
         saved = done;
         pending = false;
         accept(data);
+        return true;
       } catch (e) {
         if (!valid() || token !== revision) return;
         pending = false;
+        if (e.message === "attempt_limit") {
+          // Another device may have used the last attempt. Refresh the official board.
+          load(true);
+          return;
+        }
         failed = true;
         renderSummary();
         if (e.message === "day") {
           if (!locked) load(true);
           else clock = null;
+        } else if (limit() && !done) {
+          // Keep the same UUID and replayable input for a safe retry after a timeout.
+          field.hidden = true;
+          loading.hidden = false;
+          $(".loading span").textContent = "남은 도전을 확인하지 못했어요. 다시 연결해 주세요.";
+          $(".retry").hidden = false;
         }
       }
     }
     function recordMove(i, j, stamp) {
       run.moves.push([i, j, stamp]);
       persist();
-      if (run.moves.length === 1 || !game.left || failed) syncRun();
+      if (run.moves.length === 1 || !game.left || failed) return syncRun();
     }
     document.addEventListener(
       "visibilitychange",
@@ -1711,7 +1741,7 @@ window.AnimalPang = (() => {
       $(".gauge").setAttribute("aria-valuenow", heat);
     }
     function result() {
-      const done = game.left === 0;
+      const done = game.left === 0 || exhausted();
       cover.hidden = !done;
       board.inert = done;
       $("#pd-hint").disabled = done;
@@ -1719,6 +1749,14 @@ window.AnimalPang = (() => {
       $(".guide").disabled = done;
       arm(false);
       if (!done) return;
+      if (exhausted()) {
+        $(".finish h3").textContent = "오늘의 도전 끝!";
+        $(".finish strong").textContent = server.mine?.best ? "최고 " + number(server.mine.best) + "점" : limit() + "회 도전";
+        $(".finish p").textContent = "내일은 다시 자유롭게 도전해요.";
+        msg.textContent = "";
+        renderSummary();
+        return;
+      }
       $(".finish h3").textContent = "경기 종료!";
       $(".finish strong").textContent = number(game.score) + "점";
       const { combo, fevers, gold } = core.stats(game);
@@ -2345,6 +2383,8 @@ window.AnimalPang = (() => {
     async function swap(i, j, stamp = false) {
       if (
         locked ||
+        exhausted() ||
+        (limit() && sharing) ||
         !game.left ||
         manual.open ||
         !valid() ||
@@ -2368,7 +2408,15 @@ window.AnimalPang = (() => {
       try {
         const turn = engine.play(i, j, stamp);
         pulseTurn = !!turn && !document.hidden && vibrateOn;
-        if (turn) recordMove(i, j, stamp);
+        if (turn) {
+          const first = limit() && !run.moves.length;
+          const receipt = recordMove(i, j, stamp);
+          if (first) {
+            msg.textContent = "남은 도전 확인 중…";
+            if (!(await receipt)) return;
+            msg.textContent = "";
+          }
+        }
         const cue = sound.turn();
         const pan = (x(i) / (W - 1) - 0.5) * 0.76;
         if (stamp) await playPunch(i, cue);
@@ -2524,7 +2572,7 @@ window.AnimalPang = (() => {
         return;
       }
       if (saved && carrying()) return load(true);
-      if (saved) begin(server.seed, null);
+      if (saved && remaining() > 0) begin(server.seed, null);
     };
     punch.onclick = () => {
       if (locked || !game.left || game.used || manual.open) return;
@@ -2565,10 +2613,12 @@ window.AnimalPang = (() => {
       hideAward();
       msg.textContent = "";
       const rotatingPets = server.seed >= core.petRotationStart;
-      if (!lessons || lessonRotation !== rotatingPets) {
-        lessonRotation = rotatingPets;
+      const guideKey = rotatingPets + ":" + limit();
+      if (!lessons || lessonRotation !== guideKey) {
+        lessonRotation = guideKey;
         lessons = guidePages({
           rotatingPets,
+          limit: limit(),
           hint: $("#pd-hint svg").outerHTML,
           paw: $(".punch svg").outerHTML,
           replay: $(".score-replay svg").outerHTML,

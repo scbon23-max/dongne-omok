@@ -732,11 +732,15 @@
   function renderDailyBoards() {
     var rows = [];
     dailyGames.forEach(function (id) {
-      var board = dailyBoards[id];
+      var daily = dailyBoards[id], board = daily && daily.people;
       var status = id === "animal" ? "최고 점수에 도전" : "하루 한 판";
       if (board) {
         var mine = board.find(function (p) { return p.nickname === me.nick; });
-        if (!mine) status = "오늘 첫 도전";
+        if (id === "animal" && daily.attempt_limit) {
+          var left = Math.max(0, daily.attempt_limit - (mine ? mine.tries : 0));
+          status = "이벤트 · " + left + "회 남음";
+        }
+        else if (!mine) status = "오늘 첫 도전";
         else if (id === "animal") status = mine.place ? "내 최고 " + dailyScore(id, mine) : "도전 중";
         else status = mine.place ? dailyScore(id, mine) + " 만에 성공" : mine.found + "/3개 찾음";
         var top = board.filter(function (p) { return p.place === 1; });
@@ -775,7 +779,7 @@
         if (id === "animal") params.p_action = "board";
         var request = SB.rpc(id === "animal" ? "animal_pang" : "food_hunt_standings", params);
         var result = await (request.abortSignal ? request.abortSignal(controller.signal) : request);
-        if (!result.error && result.data && Array.isArray(result.data.people)) board = result.data.people;
+        if (!result.error && result.data && Array.isArray(result.data.people)) board = result.data;
       } catch (e) {
         // A missing preview must not block launching either game.
       } finally {

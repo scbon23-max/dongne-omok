@@ -4,10 +4,11 @@ const fs = require("node:fs"),
   path = require("node:path"),
   assert = require("node:assert/strict");
 const test = require("node:test");
-test("animal records, ranking, sharing, snack compatibility", async (t) => {
+const limitMigration = "20261228062709_animal_pang_dec31_attempt_limit.sql";
+const readMigration = name => fs.readFileSync(path.join(__dirname, "../supabase/migrations", name), "utf8");
+async function animalDatabase(t) {
   const db = new PGlite();
   t.after(() => db.close());
-  const migrations = path.join(__dirname, "../supabase/migrations");
   await db.exec(`create role anon; create role authenticated; create schema auth;
  create function auth.uid() returns uuid language sql as $$select null::uuid$$;
  create table public.accounts(nickname text primary key,pw_hash text,member_departed boolean default false,is_admin boolean default false);
@@ -20,8 +21,56 @@ test("animal records, ranking, sharing, snack compatibility", async (t) => {
     "20261221092638_animal_pang_private_policies.sql",
     "20261221120800_animal_pang_members.sql",
     "20261221145243_animal_pang_midnight_finish.sql",
+    limitMigration,
   ])
-    await db.exec(fs.readFileSync(path.join(migrations, name), "utf8"));
+    await db.exec(readMigration(name));
+  return db;
+}
+
+test("Dec 31 KST only: ten distinct runs, retries, other players and the last midnight finish", async t => {
+  const db = await animalDatabase(t);
+  const day = "2026-12-31";
+  // Freeze the clock only in this isolated database, keeping the real KST conversion.
+  const at = async utc => {
+    const sql = readMigration(limitMigration).replace("statement_timestamp()", "timestamptz '" + utc + "'");
+    await db.exec("reset role;" + sql + "\nset role anon;");
+  };
+  const stats = { score: 32150, moves: 20, combo: 5, gold: 12, fevers: 2, cleared: 144 };
+  const call = async (action, date, id = null, nick = "B", data = stats) =>
+    (await db.query("select public.animal_pang($1,'test',$2,$3,$4,$5) as result", [nick,action,date,id,data])).rows[0].result;
+  const normal = async date => {
+    assert.equal((await call("board",date)).attempt_limit, null);
+    for(let i=1;i<=11;i++)
+      assert.equal((await call("start",date,crypto.randomUUID())).mine.tries,i);
+  };
+  await at("2026-12-30 14:59:59+00");
+  await normal("2026-12-30");
+  await at("2026-12-30 15:00:00+00");
+  assert.equal((await call("board",day)).attempt_limit,10);
+  assert.equal((await call("board",day)).mine,null);
+  const ids = Array.from({length:11},()=>crypto.randomUUID());
+  assert.equal((await call("finish",day,ids[0])).mine.tries,1);
+  for(let i=1;i<10;i++) assert.equal((await call("start",day,ids[i])).mine.tries,i+1);
+  assert.equal((await call("start",day,ids[9])).mine.tries,10);
+  for (const action of ["start","finish"]) assert.equal((await call(action,day,ids[10])).error,"attempt_limit");
+  assert.equal((await call("start",day,ids[10],"C")).mine.tries,1);
+  assert.equal((await call("finish",day,ids[1],"B",{...stats,score:15000})).mine.best,stats.score);
+  assert.equal((await call("share",day,null,"B",{tries:10,best:stats.score})).status,"queued");
+  await at("2026-12-31 14:59:59+00");
+  assert.equal((await call("start",day,ids[10])).error,"attempt_limit");
+  await at("2026-12-31 15:00:00+00");
+  assert.equal((await call("start",day,ids[10])).error,"day");
+  assert.equal((await call("finish",day,ids[10])).error,"day");
+  assert.equal((await call("board",day,ids[9])).resumable,true);
+  const end = await call("finish",day,ids[9],"B",{...stats,score:50000});
+  assert.deepEqual([end.day,end.mine.tries,end.mine.best,end.mine.place],[day,10,50000,1]);
+  await normal("2027-01-01");
+  await at("2027-12-31 00:00:00+00");
+  await normal("2027-12-31");
+});
+
+test("animal records, ranking, sharing, snack compatibility", async (t) => {
+  const db = await animalDatabase(t);
   await db.exec(
     "insert into food_hunt_private.club_worker(key_digest) select encode(sha256(convert_to('local-key','UTF8')),'hex');set role anon",
   );
