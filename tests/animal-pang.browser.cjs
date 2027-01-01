@@ -429,13 +429,13 @@ async function phone(t, powers = [], iphone = false) {
   await game.locator(".with-reactions").waitFor();
   return { page, game, tiles, errors };
 }
-async function eventPhone(t, tries, failure) {
+async function limitedPhone(t, tries, failure) {
   const ui = await phone(t);
   await ui.page.emulateMedia({ reducedMotion: "reduce" });
   await ui.game.locator(".return").tap();
   await ui.page.evaluate(({ tries, failure }) => {
     localStorage.clear();
-    window.today = "2026-12-31";
+    const firstDay = window.today = "2027-01-01";
     Date.now = () => Date.parse(window.today + "T12:00:00+09:00");
     window.starts = [];
     const runs = new Set();
@@ -449,20 +449,20 @@ async function eventPhone(t, tries, failure) {
         runs.add(id);
         if (failure === "lost-receipt" && window.starts.length === 1) throw Error("timeout");
       }
-      const event = d === "2026-12-31";
+      const played = d === firstDay && tries > 0;
       return {
-        day:d, today:window.today, seed:Number(d.replaceAll("-","")), attempt_limit:event ? 10 : null,
-        mine:event && tries ? {tries,best:Math.max(12000,stats?.score || 0),place:1} : null,
-        status:event && tries ? "ready" : "unavailable", people:[], history:[],
+        day:d, today:window.today, seed:Number(d.replaceAll("-","")), attempt_limit:10,
+        mine:played ? {tries,best:Math.max(12000,stats?.score || 0),place:1} : null,
+        status:played ? "ready" : "unavailable", people:[], history:[],
       };
     };
     window.startRound();
   }, { tries, failure });
-  await ui.game.locator(".daily").filter({hasText:"이벤트"}).waitFor();
+  await ui.game.locator(".daily").filter({hasText:"/10회 남음"}).waitFor();
   return ui;
 }
-test("Event: first move, restart, final attempt, resume and the next midnight", async t => {
-  const { page, game, tiles, errors } = await eventPhone(t,8);
+test("Daily limit: first move, restart, final attempt, resume and the next midnight", async t => {
+  const { page, game, tiles, errors } = await limitedPhone(t,8);
   const text = () => game.locator(".daily").innerText();
   assert.match(await text(),/2\/10회 남음/);
   assert.deepEqual(await page.evaluate(()=>window.starts),[]);
@@ -473,7 +473,7 @@ test("Event: first move, restart, final attempt, resume and the next midnight", 
   await game.locator(".restart").tap();
   assert.match(await game.locator("#restart-note").innerText(),/남은 도전 1회/);
   await game.locator(".confirm-restart").tap();
-  const engine = create(20261231);
+  const engine = create(20270101);
   const move = async () => {
     const [a,b] = engine.hint();
     engine.play(a,b);
@@ -497,15 +497,15 @@ test("Event: first move, restart, final attempt, resume and the next midnight", 
   assert.ok(await game.locator(".history").isEnabled());
   assert.ok(await game.locator(".finish .share").isEnabled());
   await page.evaluate(()=>{
-    window.today="2027-01-01";
+    window.today="2027-01-02";
     document.dispatchEvent(new Event("visibilitychange"));
   });
-  await game.locator(".daily").filter({hasText:"오늘 첫 도전"}).waitFor();
+  await game.locator(".daily").filter({hasText:"오늘 10/10회 남음"}).waitFor();
   assert.ok(await game.locator(".cover").isHidden());
   assert.deepEqual(errors,[]);
 });
-test("Event: tenth attempt retries with the same ID after a lost receipt", async t => {
-  const {page,game,tiles,errors} = await eventPhone(t,9,"lost-receipt");
+test("Daily limit: tenth attempt retries with the same ID after a lost receipt", async t => {
+  const {page,game,tiles,errors} = await limitedPhone(t,9,"lost-receipt");
   await game.locator(".punch").tap();
   await tiles.first().tap();
   await game.locator(".retry").tap();
@@ -517,8 +517,8 @@ test("Event: tenth attempt retries with the same ID after a lost receipt", async
   assert.ok(await game.locator(".punch").isDisabled());
   assert.deepEqual(errors,[]);
 });
-test("Event: last attempt already used on another device cannot start a playable round", async t => {
-  const {page,game,tiles,errors} = await eventPhone(t,9,"other-device");
+test("Daily limit: last attempt already used on another device cannot start a playable round", async t => {
+  const {page,game,tiles,errors} = await limitedPhone(t,9,"other-device");
   await game.locator(".punch").tap();
   await tiles.first().tap();
   await game.locator(".finish h3").filter({hasText:"오늘의 도전 끝"}).waitFor();

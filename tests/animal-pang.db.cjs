@@ -4,7 +4,7 @@ const fs = require("node:fs"),
   path = require("node:path"),
   assert = require("node:assert/strict");
 const test = require("node:test");
-const limitMigration = "20261228062709_animal_pang_dec31_attempt_limit.sql";
+const limitMigration = "20270101051348_animal_pang_daily_attempt_limit.sql";
 const readMigration = name => fs.readFileSync(path.join(__dirname, "../supabase/migrations", name), "utf8");
 async function animalDatabase(t) {
   const db = new PGlite();
@@ -21,13 +21,14 @@ async function animalDatabase(t) {
     "20261221092638_animal_pang_private_policies.sql",
     "20261221120800_animal_pang_members.sql",
     "20261221145243_animal_pang_midnight_finish.sql",
+    "20261228062709_animal_pang_dec31_attempt_limit.sql",
     limitMigration,
   ])
     await db.exec(readMigration(name));
   return db;
 }
 
-test("Dec 31 KST only: ten distinct runs, retries, other players and the last midnight finish", async t => {
+test("Daily KST limit: ten distinct runs, retries, other players and the last midnight finish", async t => {
   const db = await animalDatabase(t);
   const day = "2026-12-31";
   // Freeze the clock only in this isolated database, keeping the real KST conversion.
@@ -64,9 +65,21 @@ test("Dec 31 KST only: ten distinct runs, retries, other players and the last mi
   assert.equal((await call("board",day,ids[9])).resumable,true);
   const end = await call("finish",day,ids[9],"B",{...stats,score:50000});
   assert.deepEqual([end.day,end.mine.tries,end.mine.best,end.mine.place],[day,10,50000,1]);
-  await normal("2027-01-01");
-  await at("2027-12-31 00:00:00+00");
-  await normal("2027-12-31");
+  for (const [utc, date] of [
+    ["2026-12-31 15:00:00+00", "2027-01-01"],
+    ["2027-01-01 15:00:00+00", "2027-01-02"],
+    ["2027-12-31 00:00:00+00", "2027-12-31"],
+    ["2028-02-29 05:00:00+00", "2028-02-29"],
+  ]) {
+    await at(utc);
+    const board = await call("board", date);
+    assert.equal(board.attempt_limit, 10);
+    assert.equal(board.mine, null);
+    for (let i = 0; i < 10; i++) assert.equal((await call("start", date, ids[i])).mine.tries, i + 1);
+    assert.equal((await call("finish", date, ids[9])).mine.tries, 10);
+    for (const action of ["start", "finish"])
+      assert.equal((await call(action, date, ids[10])).error, "attempt_limit");
+  }
 });
 
 test("animal records, ranking, sharing, snack compatibility", async (t) => {

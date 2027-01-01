@@ -1722,7 +1722,7 @@ button:disabled {
   margin-right: auto;
   overflow-wrap: anywhere;
 }
-#pang-day .daily.event {
+#pang-day .daily.limited {
   color: var(--ink);
   font-weight: 900;
   font-variant-numeric: tabular-nums;

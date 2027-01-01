@@ -343,7 +343,7 @@ window.AnimalPang = (() => {
       },
       {
         topic: "이어하기와 다시하기",
-        title: limit ? "오늘은 <em>총 " + limit + "회</em> 도전해요" : "<em>몇 번이든</em> 도전해요",
+        title: "하루에 <em>" + limit + "회</em> 도전해요",
         note: "첫 이동이나 냥펀치부터 1회로 세요",
         examples: [
           example(
@@ -1379,10 +1379,10 @@ window.AnimalPang = (() => {
       const mine = server.mine;
       const late = carrying();
       const capped = remaining() === 0;
-      $(".daily").classList.toggle("event", !!limit());
+      $(".daily").classList.toggle("limited", !!limit());
       $(".daily").textContent = failed ? "기록 저장 대기 중" : late ? "어제 마지막 판"
         : !limit() ? summary(mine) : capped && game.left && run.moves.length ? "마지막 도전 중 · 0회 남음"
-        : "이벤트 · " + remaining() + "/" + limit() + "회 남음";
+        : "오늘 " + remaining() + "/" + limit() + "회 남음";
       $(".standings").textContent = exhausted() ? (mine?.best ? "현재 " + place(mine) : "완주 기록 없음") : failed
         ? "저장하지 못했어요. 다시 저장을 눌러 주세요."
         : !saved
@@ -1752,7 +1752,7 @@ window.AnimalPang = (() => {
       if (exhausted()) {
         $(".finish h3").textContent = "오늘의 도전 끝!";
         $(".finish strong").textContent = server.mine?.best ? "최고 " + number(server.mine.best) + "점" : limit() + "회 도전";
-        $(".finish p").textContent = "내일은 다시 자유롭게 도전해요.";
+        $(".finish p").textContent = "밤 12시가 되면 다시 " + limit() + "회 도전할 수 있어요.";
         msg.textContent = "";
         renderSummary();
         return;
@@ -2618,7 +2618,7 @@ window.AnimalPang = (() => {
         lessonRotation = guideKey;
         lessons = guidePages({
           rotatingPets,
-          limit: limit(),
+          limit: server.attempt_limit || 10,
           hint: $("#pd-hint svg").outerHTML,
           paw: $(".punch svg").outerHTML,
           replay: $(".score-replay svg").outerHTML,

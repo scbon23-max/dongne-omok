@@ -733,12 +733,12 @@
     var rows = [];
     dailyGames.forEach(function (id) {
       var daily = dailyBoards[id], board = daily && daily.people;
-      var status = id === "animal" ? "최고 점수에 도전" : "하루 한 판";
+      var status = id === "animal" ? "하루 10회 도전" : "하루 한 판";
       if (board) {
         var mine = board.find(function (p) { return p.nickname === me.nick; });
         if (id === "animal" && daily.attempt_limit) {
           var left = Math.max(0, daily.attempt_limit - (mine ? mine.tries : 0));
-          status = "이벤트 · " + left + "회 남음";
+          status = "오늘 " + left + "/" + daily.attempt_limit + "회 남음";
         }
         else if (!mine) status = "오늘 첫 도전";
         else if (id === "animal") status = mine.place ? "내 최고 " + dailyScore(id, mine) : "도전 중";
